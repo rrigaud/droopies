@@ -58,6 +58,9 @@ public struct MainSplitView: View {
     @State private var cloudToastTask: Task<Void, Never>? = nil
 
     @Namespace private var toolbarNamespace
+    #if os(macOS)
+    @State private var macWindowWidth: CGFloat = 1150
+    #endif
 
     public init(appState: AppState) {
         self.appState = appState
@@ -172,8 +175,16 @@ public struct MainSplitView: View {
                 #endif
                 .toolbar {
                     #if os(macOS)
-                    ToolbarItem(placement: .navigation) {
-                        leadingToolbarItem
+                    if activeScreen == .mosaic, let activeScan = appState.activeCorrectionScan, !appState.openCorrectionScans.isEmpty {
+                        ToolbarItemGroup(placement: .navigation) {
+                            leadingToolbarItem
+                            macCloseActiveTabButton(activeScan: activeScan)
+                            macCorrectionToggleTabs(activeScan: activeScan)
+                        }
+                    } else {
+                        ToolbarItem(placement: .navigation) {
+                            leadingToolbarItem
+                        }
                     }
                     #else
                     ToolbarItem(placement: .topBarLeading) {
@@ -193,6 +204,16 @@ public struct MainSplitView: View {
                 }
                 #if os(macOS)
                 .toolbarBackground(.hidden, for: .windowToolbar)
+                .onAppear {
+                    if let w = NSApp.keyWindow?.frame.width, w > 400 {
+                        macWindowWidth = w
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndLiveResizeNotification)) { notification in
+                    if let window = notification.object as? NSWindow, window.frame.width > 400 {
+                        macWindowWidth = window.frame.width
+                    }
+                }
                 #endif
             }
         }
@@ -375,7 +396,11 @@ public struct MainSplitView: View {
     private var hasPrincipalToolbarItem: Bool {
         switch activeScreen {
         case .mosaic:
+            #if os(macOS)
+            return false
+            #else
             return appState.activeCorrectionScan != nil
+            #endif
         case .distribution:
             return appState.isOnline
         case .students:
@@ -506,6 +531,108 @@ public struct MainSplitView: View {
             appState.closeCorrectionTab(scan)
         }
     }
+
+    #if os(macOS)
+    private func macCloseActiveTabButton(activeScan: StorageManager.ScanItem) -> some View {
+        Button {
+            closeCorrectionTab(activeScan)
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 13, weight: .semibold))
+        }
+        .help("Fermer cette évaluation")
+    }
+
+    @ViewBuilder
+    private func macCorrectionToggleTabs(activeScan: StorageManager.ScanItem) -> some View {
+        let allScans = appState.openCorrectionScans
+        let availableWidth = max(160, macWindowWidth - 520)
+        let maxVisible = max(1, min(6, Int(availableWidth / 145)))
+        let visibleScans: [StorageManager.ScanItem] = {
+            guard allScans.count > maxVisible else { return allScans }
+            var slice = Array(allScans.prefix(maxVisible))
+            if !slice.contains(where: { $0.isSameDocument(as: activeScan) }) {
+                slice[maxVisible - 1] = activeScan
+            }
+            return slice
+        }()
+        let hiddenScans = allScans.filter { candidate in
+            !visibleScans.contains(where: { $0.isSameDocument(as: candidate) })
+        }
+
+        ForEach(visibleScans) { scan in
+            let isSelected = activeScan.isSameDocument(as: scan)
+            Toggle(
+                isOn: Binding(
+                    get: { isSelected },
+                    set: { newValue in
+                        if newValue && !isSelected {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                                appState.activeCorrectionScan = scan
+                                activeScreen = .mosaic
+                                if isSidebarOpen { isSidebarOpen = false }
+                            }
+                        }
+                    }
+                )
+            ) {
+                let scanCompleted = appState.evaluationsMetadata[scan.rawFileName]?.isEffectivelyCompleted == true
+                HStack(spacing: 5) {
+                    Image(systemName: scanCompleted ? "checkmark.seal.fill" : "doc.text.fill")
+                    Text(scan.cleanTitle)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .frame(maxWidth: 145, alignment: .leading)
+            }
+            .toggleStyle(.button)
+            .help(scan.cleanTitle)
+            .contextMenu {
+                Button(role: .destructive) {
+                    closeCorrectionTab(scan)
+                } label: {
+                    Label("Fermer cette évaluation", systemImage: "xmark")
+                }
+                if allScans.count > 1 {
+                    Button(role: .destructive) {
+                        closeAllCorrectionTabs()
+                    } label: {
+                        Label("Fermer toutes les évaluations", systemImage: "xmark.circle")
+                    }
+                }
+            }
+        }
+
+        if !hiddenScans.isEmpty {
+            Menu {
+                Section("Autres évaluations ouvertes (\(hiddenScans.count))") {
+                    ForEach(hiddenScans) { scan in
+                        Button {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                                appState.activeCorrectionScan = scan
+                                activeScreen = .mosaic
+                                if isSidebarOpen { isSidebarOpen = false }
+                            }
+                        } label: {
+                            let scanCompleted = appState.evaluationsMetadata[scan.rawFileName]?.isEffectivelyCompleted == true
+                            Label(scan.cleanTitle, systemImage: scanCompleted ? "checkmark.seal.fill" : "doc.text.fill")
+                        }
+                    }
+                }
+                Divider()
+                Button(role: .destructive) {
+                    closeAllCorrectionTabs()
+                } label: {
+                    Label("Fermer toutes les évaluations", systemImage: "xmark.circle")
+                }
+            } label: {
+                Text("+\(hiddenScans.count)")
+                    .fontWeight(.semibold)
+            }
+            .help("Afficher les \(hiddenScans.count) autre(s) évaluation(s) ouverte(s)")
+        }
+    }
+    #endif
 
     // MARK: - Toolbar Haut-Droite (Actions Contextuelles Primaires 100% Natives)
 
