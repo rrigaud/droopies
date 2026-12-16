@@ -94,11 +94,7 @@ public struct DuplicateConflict: Identifiable {
 // MARK: - Vue Principale : CSVImportWizardSheet
 
 public struct CSVImportWizardSheet: View {
-    @Environment(\.dismiss) private var dismiss
     @Bindable public var appState: AppState
-
-    // Stepper d'étapes (1, 2, 3)
-    @State private var wizardStep: Int = 1
 
     // Fichier chargé
     @State private var loadedFileName: String = ""
@@ -149,37 +145,23 @@ public struct CSVImportWizardSheet: View {
 
     public var body: some View {
         ZStack {
-            // Fond verre liquide immersif
-            LiquidGlassBackground()
-
-            VStack(spacing: 0) {
-                // Header supérieur flottant avec Stepper
-                topFloatingHeader
-                    .padding(.horizontal, 20)
-                    .padding(.top, 14)
-                    .padding(.bottom, 10)
-
-                Divider()
-                    .opacity(0.4)
-
-                // Contenu selon l'étape active
-                ZStack {
-                    switch wizardStep {
-                    case 1:
-                        step1FileSelectionView
-                            .transition(.asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .leading)))
-                    case 2:
-                        step2ColumnMappingView
-                            .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)))
-                    case 3:
-                        step3CandidateSelectionView
-                            .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .trailing)))
-                    default:
-                        EmptyView()
-                    }
+            // Contenu principal selon l'étape pilotée par la toolbar native de MainSplitView
+            ZStack {
+                switch appState.csvImportStep {
+                case 1:
+                    step1FileSelectionView
+                        .transition(.asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .leading)))
+                case 2:
+                    step2ColumnMappingView
+                        .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)))
+                case 3:
+                    step3CandidateSelectionView
+                        .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .trailing)))
+                default:
+                    EmptyView()
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Overlay modal : Résolution des doublons
             if showDuplicateResolver, activeConflictIndex < pendingConflicts.count {
@@ -233,122 +215,46 @@ public struct CSVImportWizardSheet: View {
             Text(errorMessage ?? "")
         }
         .onAppear {
+            appState.csvImportStep = 1
+            appState.csvImportHasData = false
+            appState.csvImportStep2Valid = false
+            appState.csvImportSelectedCount = 0
+            appState.isCSVImporting = false
             if let text = initialCSVText {
                 loadCSV(text: text, sourceName: initialFileName ?? "Import.csv")
-            }
-        }
-    }
-
-    // MARK: - Header supérieur flottant avec Stepper
-
-    private var topFloatingHeader: some View {
-        HStack(alignment: .center) {
-            // Bouton Fermer / Quitter
-            Button {
-                dismiss()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
-                    Text("Annuler")
-                        .font(.system(size: 14, weight: .medium))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(.ultraThinMaterial)
-                .foregroundColor(.secondary)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(Color.secondary.opacity(0.2), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .disabled(isImporting)
-
-            Spacer()
-
-            // Stepper flottant 3 étapes
-            HStack(spacing: 8) {
-                stepperPill(
-                    stepNumber: 1,
-                    title: "1. Sélection du CSV",
-                    icon: "doc.text",
-                    isActive: wizardStep == 1,
-                    isDone: wizardStep > 1
-                )
-
-                Image(systemName: "chevron.right")
-                    .font(.caption2.bold())
-                    .foregroundColor(.secondary.opacity(0.4))
-
-                stepperPill(
-                    stepNumber: 2,
-                    title: "2. Données & Colonnes",
-                    icon: "tablecells",
-                    isActive: wizardStep == 2,
-                    isDone: wizardStep > 2
-                )
-
-                Image(systemName: "chevron.right")
-                    .font(.caption2.bold())
-                    .foregroundColor(.secondary.opacity(0.4))
-
-                stepperPill(
-                    stepNumber: 3,
-                    title: "3. Élèves",
-                    icon: "person.3",
-                    isActive: wizardStep == 3,
-                    isDone: false
-                )
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(.ultraThinMaterial)
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 1))
-            .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
-
-            Spacer()
-
-            // Espaceur symétrique pour centrer le stepper
-            Color.clear
-                .frame(width: 80, height: 32)
-        }
-    }
-
-    private func stepperPill(stepNumber: Int, title: String, icon: String, isActive: Bool, isDone: Bool) -> some View {
-        HStack(spacing: 6) {
-            if isDone {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundColor(.green)
-                    .font(.system(size: 13, weight: .bold))
-            } else {
-                Image(systemName: icon)
-                    .font(.system(size: 12, weight: isActive ? .bold : .regular))
-                    .foregroundColor(isActive ? .white : .secondary)
-            }
-
-            Text(title)
-                .font(.system(size: 13, weight: isActive ? .bold : .medium, design: .rounded))
-                .foregroundColor(isActive ? .white : (isDone ? .primary : .secondary))
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(
-            Group {
-                if isActive {
-                    LinearGradient(
-                        colors: [Color.blue, Color(hex: "0284C7")],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                } else if isDone {
-                    Color.green.opacity(0.12)
-                } else {
-                    Color.clear
+                appState.csvImportHasData = !rawRows.isEmpty
+                appState.csvImportStep2Valid = isStep2Valid
+                if initialStep == 3 && isStep2Valid {
+                    prepareCandidatesForStep3()
+                    appState.csvImportSelectedCount = selectedCount
                 }
             }
-        )
-        .clipShape(Capsule())
-        .shadow(color: isActive ? Color.blue.opacity(0.3) : .clear, radius: 6, y: 2)
+        }
+        .onDisappear {
+            appState.csvImportStep = 1
+            appState.csvImportHasData = false
+            appState.csvImportStep2Valid = false
+            appState.csvImportSelectedCount = 0
+            appState.isCSVImporting = false
+        }
+        .onChange(of: rawRows.count) { _, newCount in
+            appState.csvImportHasData = (newCount > 0)
+        }
+        .onChange(of: isStep2Valid) { _, newVal in
+            appState.csvImportStep2Valid = newVal
+        }
+        .onChange(of: selectedCount) { _, newCount in
+            appState.csvImportSelectedCount = newCount
+        }
+        .onChange(of: isImporting) { _, newVal in
+            appState.isCSVImporting = newVal
+        }
+        .onChange(of: appState.triggerCSVImportNextStep) { _, _ in
+            prepareCandidatesForStep3()
+        }
+        .onChange(of: appState.triggerCSVImportExecute) { _, _ in
+            initiateImportProcess()
+        }
     }
 
     // MARK: - ÉTAPE 1 : Sélection du CSV
@@ -445,7 +351,7 @@ public struct CSVImportWizardSheet: View {
                                     .font(.system(size: 18, weight: .bold))
                                     .foregroundColor(.primary)
 
-                                Text("Naviguer et choisir un fichier directement dans votre stockage Cloud")
+                                Text("Fichiers CSV placés dans le dossier Configuration")
                                     .font(.system(size: 12))
                                     .foregroundColor(.secondary)
                                     .multilineTextAlignment(.center)
@@ -453,9 +359,9 @@ public struct CSVImportWizardSheet: View {
                             }
 
                             HStack(spacing: 6) {
-                                Text("Explorer le Cloud")
+                                Text("Parcourir")
                                     .font(.system(size: 13, weight: .semibold))
-                                Image(systemName: "arrow.right.circle.fill")
+                                Image(systemName: "folder")
                                     .font(.system(size: 12, weight: .bold))
                             }
                             .padding(.horizontal, 14)
@@ -475,50 +381,6 @@ public struct CSVImportWizardSheet: View {
                     }
                     .buttonStyle(.plain)
                 }
-
-                // Astuce d'organisation : Dossier Configuration
-                HStack(spacing: 14) {
-                    Image(systemName: "folder.badge.gearshape")
-                        .font(.title2)
-                        .foregroundColor(.blue)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Dossier Configuration dans votre Cloud")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(.primary)
-
-                        Text("Vous pouvez y glisser vos fichiers CSV d'élèves. Droopies accède directement au dossier Configuration !")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        isCloudPickerPresented = true
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "folder")
-                            Text("Ouvrir Configuration")
-                        }
-                        .font(.system(size: 12, weight: .semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.blue.opacity(0.12))
-                        .foregroundColor(.blue)
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: 584)
-                .background(.ultraThinMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .stroke(Color.blue.opacity(0.2), lineWidth: 1)
-                )
 
                 // Option manuelle (Coller du texte brut)
                 VStack(spacing: 10) {
@@ -587,86 +449,71 @@ public struct CSVImportWizardSheet: View {
 
     private var step2ColumnMappingView: some View {
         VStack(spacing: 0) {
-            // Bandeau supérieur d'instructions et statut
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 2) {
+            // Bloc d'information supérieur (icône + contexte + badge de validation)
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(Color.blue.opacity(0.12))
+                        .frame(width: 42, height: 42)
+                    Image(systemName: "tablecells.badge.ellipsis")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundColor(.blue)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
                         Text("Correspondance des colonnes")
-                            .font(.system(size: 18, weight: .bold))
+                            .font(.system(size: 16, weight: .bold))
                         Text("•")
                             .foregroundColor(.secondary)
-                        Text(loadedFileName)
-                            .font(.system(size: 13, weight: .medium))
+                        Text("\(loadedFileName) (\(rawRows.count) lignes)")
+                            .font(.system(size: 12.5, weight: .medium))
                             .foregroundColor(.secondary)
+                            .lineLimit(1)
                     }
 
-                    Text("Indiquez le contenu de chaque colonne pour que Droopies prépare les comptes élèves.")
-                        .font(.system(size: 13))
+                    Text("Indiquez le contenu de chaque colonne pour que Droopies prépare les fiches élèves.")
+                        .font(.system(size: 12.5))
                         .foregroundColor(.secondary)
                 }
 
                 Spacer()
 
-                // Statut de validation
+                // Badge statut de validation
                 if isStep2Valid {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill")
-                            .foregroundColor(.green)
                         Text("Champs requis identifiés")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.green)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.green.opacity(0.12))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(Color(hex: "10B981"))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Color(hex: "10B981").opacity(0.12))
                     .clipShape(Capsule())
                 } else {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundColor(.orange)
-                        Text("Classe et Nom/Prénom requis")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.orange)
+                        Text("Classe et Nom requis")
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(.orange)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
                     .background(Color.orange.opacity(0.12))
                     .clipShape(Capsule())
                 }
-
-                // Bouton Suivant
-                Button {
-                    prepareCandidatesForStep3()
-                } label: {
-                    HStack(spacing: 6) {
-                        Text("Suivant : Sélection des élèves")
-                            .font(.system(size: 14, weight: .bold))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .bold))
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .background(
-                        Group {
-                            if isStep2Valid {
-                                LinearGradient(colors: [Color.blue, Color(hex: "0284C7")], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            } else {
-                                LinearGradient(colors: [Color.secondary.opacity(0.3), Color.secondary.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            }
-                        }
-                    )
-                    .foregroundColor(.white)
-                    .clipShape(Capsule())
-                    .shadow(color: isStep2Valid ? Color.blue.opacity(0.3) : .clear, radius: 8, y: 3)
-                }
-                .buttonStyle(.plain)
-                .disabled(!isStep2Valid)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 14)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 13)
             .background(.ultraThinMaterial)
-
-            Divider()
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            )
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
 
             // Tableau horizontal avec les colonnes et les 5 premières lignes
             ScrollView([.horizontal, .vertical]) {
@@ -679,34 +526,6 @@ public struct CSVImportWizardSheet: View {
                 .padding(20)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            Divider()
-
-            // Barre inférieure de retour
-            HStack {
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        wizardStep = 1
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.left")
-                        Text("Changer de fichier CSV")
-                    }
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.secondary)
-                }
-                .buttonStyle(.plain)
-
-                Spacer()
-
-                Text("\(rawRows.count) lignes détectées dans le fichier")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
         }
     }
 
@@ -814,57 +633,53 @@ public struct CSVImportWizardSheet: View {
 
     private var step3CandidateSelectionView: some View {
         VStack(spacing: 0) {
-            // Barre d'outils supérieure de l'étape 3
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Sélection des élèves à importer")
-                        .font(.system(size: 18, weight: .bold))
+            // Bloc d'information supérieur (icône + instructions + compteur) & barre de filtres par classe
+            VStack(spacing: 12) {
+                HStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(Color(hex: "10B981").opacity(0.12))
+                            .frame(width: 42, height: 42)
+                        Image(systemName: "person.3.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(Color(hex: "10B981"))
+                    }
 
-                    Text("Vérifiez la liste. L'en-tête potentiel a été signalé pour que vous puissiez l'exclure si nécessaire.")
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Sélection des élèves à importer")
+                            .font(.system(size: 16, weight: .bold))
+
+                        Text("Vérifiez la liste avant la création des fiches et dossiers cloud.")
+                            .font(.system(size: 12.5))
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+
+                    // Compteur
+                    Text("\(selectedCount) / \(candidates.count) sélectionnés")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.blue.opacity(0.12))
+                        .foregroundColor(.blue)
+                        .clipShape(Capsule())
                 }
 
-                Spacer()
+                Divider()
 
-                // Actions rapides de sélection
-                HStack(spacing: 10) {
-                    Button("Tout cocher") {
-                        setAllSelection(to: true)
-                    }
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.blue)
-                    .buttonStyle(.plain)
-
-                    Text("•").foregroundColor(.secondary)
-
-                    Button("Tout décocher") {
-                        setAllSelection(to: false)
-                    }
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.blue)
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(.ultraThinMaterial)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 1))
-
-                // Compteur
-                Text("\(selectedCount) / \(candidates.count) sélectionnés")
-                    .font(.system(size: 13, weight: .bold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.blue.opacity(0.12))
-                    .foregroundColor(.blue)
-                    .clipShape(Capsule())
+                step3ClassSelectionBar
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 14)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 13)
             .background(.ultraThinMaterial)
-
-            Divider()
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            )
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
 
             // Tableau des élèves candidats
             ScrollView {
@@ -876,61 +691,6 @@ public struct CSVImportWizardSheet: View {
                 .padding(20)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            Divider()
-
-            // Barre d'actions inférieure flottante
-            HStack {
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        wizardStep = 2
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "chevron.left")
-                        Text("Précédent : Correspondance")
-                    }
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-
-                Spacer()
-
-                Button {
-                    initiateImportProcess()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "person.badge.plus")
-                            .font(.system(size: 14, weight: .bold))
-                        Text(selectedCount > 1 ? "Importer les \(selectedCount) élèves sélectionnés" : "Importer l'élève sélectionné")
-                            .font(.system(size: 14, weight: .bold))
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .background(
-                        Group {
-                            if selectedCount > 0 {
-                                LinearGradient(colors: [Color.blue, Color(hex: "0284C7")], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            } else {
-                                LinearGradient(colors: [Color.secondary.opacity(0.3), Color.secondary.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            }
-                        }
-                    )
-                    .foregroundColor(.white)
-                    .clipShape(Capsule())
-                    .shadow(color: selectedCount > 0 ? Color.blue.opacity(0.3) : .clear, radius: 8, y: 3)
-                }
-                .buttonStyle(.plain)
-                .disabled(selectedCount == 0)
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
-            .background(.ultraThinMaterial)
         }
     }
 
@@ -1041,6 +801,121 @@ public struct CSVImportWizardSheet: View {
     private func setAllSelection(to val: Bool) {
         for idx in 0..<candidates.count {
             candidates[idx].isSelected = val
+        }
+    }
+
+    private var detectedClasses: [String] {
+        let unique = Set(
+            candidates
+                .filter { !$0.isSuspectedHeader }
+                .map { $0.classe }
+                .filter { !$0.isEmpty }
+        )
+        return unique.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    private func classSelectionStats(for classe: String) -> (selected: Int, total: Int) {
+        let matching = candidates.filter { !$0.isSuspectedHeader && $0.classe == classe }
+        return (matching.filter(\.isSelected).count, matching.count)
+    }
+
+    private func setClassSelection(_ classe: String, to val: Bool) {
+        for idx in candidates.indices where !candidates[idx].isSuspectedHeader && candidates[idx].classe == classe {
+            candidates[idx].isSelected = val
+        }
+    }
+
+    private var step3ClassSelectionBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    setAllSelection(to: false)
+                }
+            } label: {
+                Label("Tout décocher", systemImage: "xmark.circle")
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .disabled(selectedCount == 0)
+            .fixedSize()
+
+            if !detectedClasses.isEmpty {
+                Divider()
+                    .frame(height: 18)
+
+                ViewThatFits(in: .horizontal) {
+                    classToggleButtonsRow
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        classToggleButtonsRow
+                            .padding(.vertical, 1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+
+                Divider()
+                    .frame(height: 18)
+            } else {
+                Spacer(minLength: 0)
+            }
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    setAllSelection(to: true)
+                }
+            } label: {
+                Label("Tout cocher", systemImage: "checkmark.circle")
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .disabled(candidates.isEmpty || selectedCount == candidates.count)
+            .fixedSize()
+        }
+    }
+
+    private var classToggleButtonsRow: some View {
+        HStack(spacing: 6) {
+            ForEach(detectedClasses, id: \.self) { classe in
+                let stats = classSelectionStats(for: classe)
+                let isAllSelected = stats.total > 0 && stats.selected == stats.total
+                let isPartial = stats.selected > 0 && stats.selected < stats.total
+
+                Toggle(isOn: Binding(
+                    get: { isAllSelected },
+                    set: { newValue in
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            setClassSelection(classe, to: newValue)
+                        }
+                    }
+                )) {
+                    HStack(spacing: 4) {
+                        if isAllSelected {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 10, weight: .bold))
+                        } else if isPartial {
+                            Image(systemName: "minus")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.blue)
+                        }
+                        Text(classe)
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(isPartial ? "(\(stats.selected)/\(stats.total))" : "(\(stats.total))")
+                            .font(.system(size: 11, weight: .medium))
+                            .opacity(isAllSelected ? 0.85 : 0.65)
+                    }
+                }
+                .toggleStyle(.button)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .tint(isAllSelected ? .blue : nil)
+                .fixedSize()
+                .help(isAllSelected
+                      ? "Décocher toute la classe \(classe)"
+                      : "Cocher toute la classe \(classe)")
+            }
         }
     }
 
@@ -1361,7 +1236,7 @@ public struct CSVImportWizardSheet: View {
         self.columnMappings = guessed
 
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-            self.wizardStep = 2
+            self.appState.csvImportStep = 2
         }
     }
 
@@ -1400,14 +1275,42 @@ public struct CSVImportWizardSheet: View {
     }
 
     private func detectHasHeader(row: [String]) -> Bool {
-        guard !row.isEmpty else { return false }
-        let headerKeywords = [
-            "nom", "prenom", "prénom", "classe", "division", "sexe", "genre",
-            "login", "identifiant", "user", "password", "mdp", "pass",
-            "dropbox", "url", "lien", "mail", "email", "naissance", "ine", "numero", "id"
+        let nonEmptyCells = row
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !nonEmptyCells.isEmpty else { return false }
+
+        // Une ligne contenant une URL réelle (http/https) est toujours une ligne élève, jamais un en-tête
+        if nonEmptyCells.contains(where: { cell in
+            let low = cell.lowercased()
+            return low.contains("http://") || low.contains("https://")
+        }) {
+            return false
+        }
+
+        let exactHeaderLabels: Set<String> = [
+            "nom", "nom de famille", "lastname", "last name", "last_name",
+            "prenom", "prenoms", "firstname", "first name", "first_name",
+            "nom prenom", "nom et prenom", "nom/prenom", "nom complet", "eleve", "eleves", "student", "name",
+            "classe", "division", "groupe", "class",
+            "sexe", "sexe m/f", "sexe g/f", "sexe (m/f)", "sexe (g/f)", "genre", "gender",
+            "login", "identifiant", "utilisateur", "user", "username",
+            "password", "mot de passe", "mdp", "pass", "code",
+            "url", "url dropbox", "url cloud", "lien", "lien dropbox", "dropbox",
+            "mail", "email", "e-mail", "courriel",
+            "naissance", "date de naissance", "ine", "numero", "id"
         ]
-        let joined = row.map { $0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: " ")
-        return headerKeywords.contains { joined.contains($0) }
+
+        let matchedCount = nonEmptyCells.reduce(0) { count, rawCell in
+            let normalized = rawCell
+                .folding(options: .diacriticInsensitive, locale: .current)
+                .lowercased()
+                .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".:;*_-")))
+                .replacingOccurrences(of: "  ", with: " ")
+            return count + (exactHeaderLabels.contains(normalized) ? 1 : 0)
+        }
+
+        return nonEmptyCells.count >= 2 ? (matchedCount >= 2) : (matchedCount >= 1)
     }
 
     private func prepareCandidatesForStep3() {
@@ -1478,7 +1381,7 @@ public struct CSVImportWizardSheet: View {
 
         self.candidates = list
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-            self.wizardStep = 3
+            self.appState.csvImportStep = 3
         }
     }
 
@@ -1527,7 +1430,9 @@ public struct CSVImportWizardSheet: View {
     private func startProgressiveImportExecution() {
         let toImport = candidatesToActuallyImport
         guard !toImport.isEmpty else {
-            dismiss()
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                self.appState.showCSVImportSheet = false
+            }
             return
         }
 
@@ -1593,7 +1498,9 @@ public struct CSVImportWizardSheet: View {
 
             await MainActor.run {
                 self.isImporting = false
-                dismiss()
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    self.appState.showCSVImportSheet = false
+                }
             }
         }
     }

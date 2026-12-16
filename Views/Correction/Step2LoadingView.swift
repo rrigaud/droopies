@@ -26,7 +26,7 @@ public struct Step2LoadingView: View {
         public var id: String { rawValue }
     }
 
-    @State private var mode: LoadingMode = CommandLine.arguments.contains("-testCatchUp") ? .catchUpAbsents : .newEvaluation
+    @State private var mode: LoadingMode = .newEvaluation
     @Namespace private var pagesNamespace
 
     @State private var availableScans: [StorageManager.ScanItem] = []
@@ -83,7 +83,7 @@ public struct Step2LoadingView: View {
 
     private var correctedScans: [StorageManager.ScanItem] {
         availableScans.filter { scan in
-            scan.isCorrected || appState.evaluationsMetadata[scan.rawFileName]?.isEffectivelyCompleted == true
+            appState.evaluationsMetadata[scan.rawFileName]?.isEffectivelyCompleted == true
         }
     }
 
@@ -99,7 +99,7 @@ public struct Step2LoadingView: View {
 
     private var isSelectedScanCompleted: Bool {
         guard let scan = selectedScan else { return false }
-        return scan.isCorrected || appState.evaluationsMetadata[scan.rawFileName]?.isEffectivelyCompleted == true
+        return appState.evaluationsMetadata[scan.rawFileName]?.isEffectivelyCompleted == true
     }
 
     /// Liste unique et triée des classes disponibles dans les archives /Backup et dans la base élèves
@@ -224,7 +224,7 @@ public struct Step2LoadingView: View {
             proceedToIdentification()
         }
         .onChange(of: showBackupPickerPopover) { _, isShown in
-            if !isShown && mode == .catchUpAbsents && selectedBackup == nil && !CommandLine.arguments.contains("-testCatchUp") {
+            if !isShown && mode == .catchUpAbsents && selectedBackup == nil {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
                     mode = .newEvaluation
                     handleModeChange(.newEvaluation)
@@ -262,7 +262,20 @@ public struct Step2LoadingView: View {
                 if mode == .newEvaluation {
                     self.evalTitle = url.deletingPathExtension().lastPathComponent
                 }
-                loadPDF(from: url)
+
+                // Copie immédiate dans le répertoire temporaire du sandbox pendant que l'accès security-scoped est actif
+                let isAccessing = url.startAccessingSecurityScopedResource()
+                defer {
+                    if isAccessing { url.stopAccessingSecurityScopedResource() }
+                }
+
+                let tempCopyURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("droopies_imported_\(UUID().uuidString)_\(filename)")
+                var targetURL = url
+                if (try? FileManager.default.copyItem(at: url, to: tempCopyURL)) != nil {
+                    targetURL = tempCopyURL
+                }
+                loadPDF(from: targetURL)
             }
         }
     }
@@ -1144,7 +1157,7 @@ public struct Step2LoadingView: View {
             return matched
         }
         let corrected = scans.filter {
-            $0.isCorrected || appState.evaluationsMetadata[$0.rawFileName]?.isEffectivelyCompleted == true
+            appState.evaluationsMetadata[$0.rawFileName]?.isEffectivelyCompleted == true
         }
         return corrected.first ?? scans.first
     }
@@ -1247,61 +1260,41 @@ public struct Step2LoadingView: View {
     }
 
     private func proceedToIdentification() {
-        if let doc = loadedPDFDoc {
-            let selectedGroup = appState.classes.first(where: { $0.id == selectedClassId })?.name ?? "3e1"
-
-            var eval = Evaluation(
-                title: evalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Évaluation" : evalTitle.trimmingCharacters(in: .whitespacesAndNewlines),
-                date: evalDate,
-                className: selectedGroup,
-                maxScore: evalMaxScore,
-                pagesPerCopy: pagesPerCopy,
-                isCatchUp: mode == .catchUpAbsents,
-                existingBackupFileName: selectedBackup?.fileName,
-                sourcePDFURL: selectedScan?.fileURL ?? pdfURL
-            )
-
-            var copies: [StudentCopy] = []
-            var page = 1
-            var copyIdx = 1
-
-            while page <= doc.pageCount {
-                let pageEnd = min(page + pagesPerCopy - 1, doc.pageCount)
-                copies.append(StudentCopy(
-                    index: copyIdx,
-                    pageStart: page,
-                    pageEnd: pageEnd
-                ))
-                page += pagesPerCopy
-                copyIdx += 1
-            }
-
-            eval.copies = copies
-            appState.currentEvaluation = eval
-            appState.selectedClassId = selectedClassId ?? appState.classes.first?.id
-        } else {
-            // Mode de travail direct : génération de copies mock pour concevoir et itérer sur l'interface du Step 2 (Identification)
-            let defaultClass = appState.classes.first?.name ?? "3e1"
-            let defaultClassId = appState.classes.first?.id
-            let sampleScanURL = appState.storageManager.listLocalScansSync().first?.fileURL
-            var mockEval = Evaluation(
-                title: evalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Devoir_SVT_Genetique_3e3" : evalTitle,
-                date: evalDate,
-                className: defaultClass,
-                maxScore: 20.0,
-                pagesPerCopy: pagesPerCopy,
-                isCatchUp: mode == .catchUpAbsents,
-                existingBackupFileName: selectedBackup?.fileName,
-                sourcePDFURL: sampleScanURL
-            )
-            mockEval.copies = [
-                StudentCopy(index: 1, pageStart: 1, pageEnd: 2),
-                StudentCopy(index: 2, pageStart: 3, pageEnd: 4),
-                StudentCopy(index: 3, pageStart: 5, pageEnd: 6)
-            ]
-            appState.currentEvaluation = mockEval
-            appState.selectedClassId = defaultClassId
+        guard let doc = loadedPDFDoc,
+              let selectedGroup = appState.classes.first(where: { $0.id == selectedClassId })?.name else {
+            return
         }
+
+        var eval = Evaluation(
+            title: evalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Évaluation" : evalTitle.trimmingCharacters(in: .whitespacesAndNewlines),
+            date: evalDate,
+            className: selectedGroup,
+            maxScore: evalMaxScore,
+            pagesPerCopy: pagesPerCopy,
+            isCatchUp: mode == .catchUpAbsents,
+            existingBackupFileName: selectedBackup?.fileName,
+            sourcePDFURL: pdfURL ?? selectedScan.map { appState.storageManager.localURL(for: $0.path) },
+            sourceScanPath: selectedScan?.path
+        )
+
+        var copies: [StudentCopy] = []
+        var page = 1
+        var copyIdx = 1
+
+        while page <= doc.pageCount {
+            let pageEnd = min(page + pagesPerCopy - 1, doc.pageCount)
+            copies.append(StudentCopy(
+                index: copyIdx,
+                pageStart: page,
+                pageEnd: pageEnd
+            ))
+            page += pagesPerCopy
+            copyIdx += 1
+        }
+
+        eval.copies = copies
+        appState.currentEvaluation = eval
+        appState.selectedClassId = selectedClassId
 
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
             currentStep = 2

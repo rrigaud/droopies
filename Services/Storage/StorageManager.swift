@@ -20,8 +20,12 @@ public final class StorageManager: @unchecked Sendable {
     public let localCacheURL: URL
     public let localCacheProvider: LocalStorageProvider
 
-    public init(activeProvider: StorageProvider = DropboxStorageProvider()) {
-        self.activeProvider = activeProvider
+    public static func makeSavedCloudProvider() -> StorageProvider {
+        CloudAccountStore.resolveSavedActiveProvider()
+    }
+
+    public init(activeProvider: StorageProvider? = nil) {
+        self.activeProvider = activeProvider ?? Self.makeSavedCloudProvider()
 
         // Emplacement dédié du cache local déterministe (Application Support ou Documents)
         let fileManager = FileManager.default
@@ -73,6 +77,13 @@ public final class StorageManager: @unchecked Sendable {
 
     // MARK: - Gestion de `Configuration/eleves.json`
 
+    /// Lecture synchrone et instantanée des élèves depuis le cache local (0 ms).
+    public func loadLocalStudentsSync() -> [Student]? {
+        let fileURL = localURL(for: "Configuration/eleves.json")
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        return try? JSONDecoder().decode([Student].self, from: data)
+    }
+
     /// Charge et décode la liste officielle des élèves depuis `Configuration/eleves.json`
     /// (Miroir transparent : lit depuis le Cloud et met en cache local, ou lit directement depuis le cache local si hors-ligne).
     public func loadStudents() async throws -> [Student] {
@@ -84,25 +95,20 @@ public final class StorageManager: @unchecked Sendable {
 
         // 1. Si en ligne avec un compte Cloud distant et connecté, interroger Dropbox
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider), activeProvider.isConnected {
-            try? await activeProvider.createDirectory(at: "Configuration")
-
             if let data = try? await activeProvider.readData(at: "Configuration/eleves.json") {
-                // Mettre immédiatement en cache local pour l'accès hors-ligne
                 try? await localCacheProvider.writeData(data, to: "Configuration/eleves.json")
 
                 let decoder = JSONDecoder()
                 if let students = try? decoder.decode([Student].self, from: data) {
-                    if (try? await activeProvider.itemExists(at: "eleves.json")) == true {
-                        try? await activeProvider.deleteItem(at: "eleves.json")
-                    }
                     return students
                 }
             }
 
-            // Migration automatique depuis l'ancienne racine si existante
+            // Migration automatique depuis l'ancienne racine si Configuration/eleves.json est absent
             if let legacyData = try? await activeProvider.readData(at: "eleves.json") {
                 let decoder = JSONDecoder()
                 if let students = try? decoder.decode([Student].self, from: legacyData) {
+                    try? await activeProvider.createDirectory(at: "Configuration")
                     try? await activeProvider.writeData(legacyData, to: "Configuration/eleves.json")
                     try? await localCacheProvider.writeData(legacyData, to: "Configuration/eleves.json")
                     try? await activeProvider.deleteItem(at: "eleves.json")
@@ -179,26 +185,30 @@ public final class StorageManager: @unchecked Sendable {
 
     // MARK: - Gestion de `Configuration/settings.json`
 
+    /// Lecture synchrone et instantanée des réglages depuis le cache local (0 ms).
+    public func loadLocalSettingsSync() -> AppSettings? {
+        let fileURL = localURL(for: "Configuration/settings.json")
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        return try? JSONDecoder().decode(AppSettings.self, from: data)
+    }
+
     /// Charge la configuration du portail depuis `Configuration/settings.json` (ou crée le fichier par défaut s'il est manquant)
     public func loadSettings() async throws -> AppSettings {
         try? await localCacheProvider.createDirectory(at: "Configuration")
 
         // 1. Tenter depuis le Cloud si en ligne et connecté
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider), activeProvider.isConnected {
-            try? await activeProvider.createDirectory(at: "Configuration")
             if let data = try? await activeProvider.readData(at: "Configuration/settings.json") {
                 try? await localCacheProvider.writeData(data, to: "Configuration/settings.json")
                 if let settings = try? JSONDecoder().decode(AppSettings.self, from: data) {
-                    if (try? await activeProvider.itemExists(at: "settings.json")) == true {
-                        try? await activeProvider.deleteItem(at: "settings.json")
-                    }
                     return settings
                 }
             }
 
-            // Migration automatique
+            // Migration automatique uniquement si Configuration/settings.json n'existe pas encore
             if let legacyData = try? await activeProvider.readData(at: "settings.json") {
                 if let settings = try? JSONDecoder().decode(AppSettings.self, from: legacyData) {
+                    try? await activeProvider.createDirectory(at: "Configuration")
                     try? await activeProvider.writeData(legacyData, to: "Configuration/settings.json")
                     try? await localCacheProvider.writeData(legacyData, to: "Configuration/settings.json")
                     try? await activeProvider.deleteItem(at: "settings.json")
@@ -252,7 +262,8 @@ public final class StorageManager: @unchecked Sendable {
         return (try? decoder.decode([String: EvaluationMetadata].self, from: data)) ?? [:]
     }
 
-    /// Charge les métadonnées depuis le Cloud si en ligne (avec mise en cache local), ou depuis le cache local si hors-ligne
+    /// Charge les métadonnées depuis le Cloud si en ligne (avec mise en cache local), ou depuis le cache local si hors-ligne.
+    /// Si le fichier n'existe ni sur le Cloud ni en local, initialise un `Configuration/evaluations.json` vide (`{}`).
     public func loadEvaluationsMetadata() async -> [String: EvaluationMetadata] {
         try? await localCacheProvider.createDirectory(at: "Configuration")
 
@@ -261,7 +272,6 @@ public final class StorageManager: @unchecked Sendable {
 
         // 1. Tenter depuis le Cloud si en ligne
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider), activeProvider.isConnected {
-            try? await activeProvider.createDirectory(at: "Configuration")
             if let cloudData = try? await activeProvider.readData(at: "Configuration/evaluations.json") {
                 try? await localCacheProvider.writeData(cloudData, to: "Configuration/evaluations.json")
                 if let dict = try? decoder.decode([String: EvaluationMetadata].self, from: cloudData) {
@@ -270,14 +280,19 @@ public final class StorageManager: @unchecked Sendable {
             }
         }
 
-        // 2. Si hors-ligne ou fallback, lire depuis le cache local
-        if let localData = try? await localCacheProvider.readData(at: "Configuration/evaluations.json") {
-            if let dict = try? decoder.decode([String: EvaluationMetadata].self, from: localData) {
-                return dict
+        // 2. Si hors-ligne ou absent du Cloud, lire depuis le cache local (et pousser vers le Cloud si en ligne)
+        if let localData = try? await localCacheProvider.readData(at: "Configuration/evaluations.json"),
+           let dict = try? decoder.decode([String: EvaluationMetadata].self, from: localData) {
+            if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider), activeProvider.isConnected {
+                try? await activeProvider.writeData(localData, to: "Configuration/evaluations.json")
             }
+            return dict
         }
 
-        return [:]
+        // 3. Nouveau dossier source vierge : initialiser un fichier `Configuration/evaluations.json` propre
+        let empty: [String: EvaluationMetadata] = [:]
+        try? await saveEvaluationsMetadata(empty)
+        return empty
     }
 
     /// Sauvegarde les métadonnées dans `Configuration/evaluations.json` localement et sur le Cloud
@@ -296,6 +311,78 @@ public final class StorageManager: @unchecked Sendable {
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
             try? await activeProvider.createDirectory(at: "Configuration")
             try? await activeProvider.writeData(data, to: "Configuration/evaluations.json")
+        }
+    }
+
+    // MARK: - Gestion des Annotations Sidecar (`Configuration/Annotations/<scan>.annotations.json`)
+
+    public static func annotationsRelativePath(for rawFileName: String) -> String {
+        let baseName = rawFileName.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return "Configuration/Annotations/\(baseName).annotations.json"
+    }
+
+    /// Charge instantanément le fichier sidecar d'annotations depuis le cache local (0 ms)
+    public func loadLocalAnnotationSidecarSync(for rawFileName: String) -> ScanAnnotationSidecar? {
+        let relativePath = Self.annotationsRelativePath(for: rawFileName)
+        let fileURL = localURL(for: relativePath)
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(ScanAnnotationSidecar.self, from: data)
+    }
+
+    /// Charge le sidecar le plus récent entre le cache local et le Cloud (et synchronise en miroir).
+    public func loadAnnotationSidecar(for rawFileName: String) async -> ScanAnnotationSidecar? {
+        let relativePath = Self.annotationsRelativePath(for: rawFileName)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        let localSidecar = loadLocalAnnotationSidecarSync(for: rawFileName)
+
+        if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider), activeProvider.isConnected {
+            if let cloudData = try? await activeProvider.readData(at: relativePath),
+               let cloudSidecar = try? decoder.decode(ScanAnnotationSidecar.self, from: cloudData) {
+                if let localSidecar {
+                    if cloudSidecar.lastModified > localSidecar.lastModified.addingTimeInterval(1) {
+                        try? await localCacheProvider.createDirectory(at: "Configuration/Annotations")
+                        try? await localCacheProvider.writeData(cloudData, to: relativePath)
+                        return cloudSidecar
+                    }
+                    return localSidecar
+                } else {
+                    try? await localCacheProvider.createDirectory(at: "Configuration/Annotations")
+                    try? await localCacheProvider.writeData(cloudData, to: relativePath)
+                    return cloudSidecar
+                }
+            }
+        }
+
+        return localSidecar
+    }
+
+    /// Sauvegarde le fichier sidecar d'annotations en cache local, et le pousse vers le Cloud si en ligne.
+    public func saveAnnotationSidecar(_ sidecar: ScanAnnotationSidecar, for rawFileName: String) async throws {
+        let relativePath = Self.annotationsRelativePath(for: rawFileName)
+        try? await localCacheProvider.createDirectory(at: "Configuration/Annotations")
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(sidecar)
+
+        try await localCacheProvider.writeData(data, to: relativePath)
+
+        if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider), activeProvider.isConnected {
+            try await activeProvider.writeData(data, to: relativePath)
+        }
+    }
+
+    /// Supprime le fichier sidecar d'annotations en local et dans le Cloud (ex: après distribution).
+    public func deleteAnnotationSidecar(for rawFileName: String) async {
+        let relativePath = Self.annotationsRelativePath(for: rawFileName)
+        try? await localCacheProvider.deleteItem(at: relativePath)
+        if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
+            try? await activeProvider.deleteItem(at: relativePath)
         }
     }
 
@@ -340,17 +427,25 @@ public final class StorageManager: @unchecked Sendable {
 
     // MARK: - Création et vérification de l'arborescence
 
-    /// S'assure que les dossiers racines standards existent dans le cache local et dans le Cloud si en ligne
-    public func ensureSourceFolderStructure(onProgress: (@Sendable (Double, String) -> Void)? = nil) async throws {
-        let directories = [
-            "Configuration",
-            "Documents",
-            "Evaluations",
-            "Evaluations/A corriger",
-            "Evaluations/Backup",
-            "Evaluations/Eleves",
-            "Exports"
-        ]
+    public static let requiredStructureDirectories = [
+        "Configuration",
+        "Configuration/Annotations",
+        "Documents",
+        "Evaluations",
+        "Evaluations/A corriger",
+        "Evaluations/Backup",
+        "Evaluations/Eleves",
+        "Exports"
+    ]
+
+    /// S'assure que les dossiers racines standards existent dans le cache local et dans le Cloud si en ligne.
+    /// Utilise le cache de structure vérifiée ou `knownCloudDirs` pour éviter des appels réseau redondants.
+    public func ensureSourceFolderStructure(
+        knownCloudDirs: Set<String>? = nil,
+        forceVerify: Bool = false,
+        onProgress: (@Sendable (Double, String) -> Void)? = nil
+    ) async throws {
+        let directories = Self.requiredStructureDirectories
 
         // 1. Toujours s'assurer de l'arborescence dans le cache local (immédiat et non-bloquant)
         for (idx, dir) in directories.enumerated() {
@@ -364,25 +459,52 @@ public final class StorageManager: @unchecked Sendable {
             return
         }
 
-        // 2. En ligne : vérification Cloud groupée
-        let existingRoot = (try? await activeProvider.listContents(at: "")) ?? []
-        let existingRootNames = Set(existingRoot.filter { $0.isDirectory }.map { $0.name.lowercased() })
+        let rawRoot = (activeProvider as? any CloudAccountConfigurableProvider)?.rootFolderPath ?? ""
+        let currentRoot = "\(activeProvider.providerType.rawValue)::\(rawRoot)"
+
+        // Si la structure est déjà confirmée en cache local pour ce dossier source, éviter tout aller-retour inutile
+        if !forceVerify,
+           knownCloudDirs == nil,
+           OfflineSyncEngine.shared.isStructureVerified(for: currentRoot, storageManager: self) {
+            onProgress?(1.0, "Arborescence Cloud déjà vérifiée")
+            return
+        }
+
+        // 2. En ligne : ne créer que les dossiers réellement absents
+        var knownLower: Set<String>
+        if let provided = knownCloudDirs {
+            knownLower = Set(provided.map { $0.lowercased() })
+        } else {
+            let existingRoot = (try? await activeProvider.listContents(at: "")) ?? []
+            knownLower = Set(existingRoot.filter { $0.isDirectory }.map { $0.name.lowercased() })
+            if knownLower.contains("configuration") {
+                let configItems = (try? await activeProvider.listContents(at: "Configuration")) ?? []
+                for item in configItems where item.isDirectory {
+                    knownLower.insert("configuration/\(item.name.lowercased())")
+                }
+            }
+            if knownLower.contains("evaluations") {
+                let evalItems = (try? await activeProvider.listContents(at: "Evaluations")) ?? []
+                for item in evalItems where item.isDirectory {
+                    knownLower.insert("evaluations/\(item.name.lowercased())")
+                }
+            }
+        }
 
         for (idx, dir) in directories.enumerated() {
-            let parts = dir.split(separator: "/").map(String.init)
-            let isTopLevel = (parts.count == 1)
-
-            // Si le dossier racine existe déjà, on évite un aller-retour réseau inutile
-            if isTopLevel && existingRootNames.contains(dir.lowercased()) {
+            if knownLower.contains(dir.lowercased()) {
                 let prog = Double(idx + 1) / Double(directories.count)
                 onProgress?(prog, "Dossier \(dir) vérifié dans le Cloud")
                 continue
             }
 
             try? await activeProvider.createDirectory(at: dir)
+            knownLower.insert(dir.lowercased())
             let prog = Double(idx + 1) / Double(directories.count)
             onProgress?(prog, "Dossier \(dir) initialisé dans le Cloud")
         }
+
+        OfflineSyncEngine.shared.markStructureVerified(for: currentRoot, storageManager: self)
     }
 
     /// Crée immédiatement le dossier physique d'un élève dans le Cloud et génère son lien de partage
@@ -417,10 +539,11 @@ public final class StorageManager: @unchecked Sendable {
     /// les génère et persiste `eleves.json` dans le Cloud, avec retour de progression granulaire par classe et élève.
     public func autoSyncAllStudents(
         students: [Student],
+        knownCloudDirs: Set<String>? = nil,
         onProgress: (@Sendable (Double, String) -> Void)? = nil
     ) async throws -> [Student] {
         guard !students.isEmpty else { return [] }
-        try await ensureSourceFolderStructure()
+        try await ensureSourceFolderStructure(knownCloudDirs: knownCloudDirs)
 
         guard NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) else {
             print("[StorageManager] Synchronisation fine des dossiers élèves ignorée en mode hors-ligne.")
@@ -430,25 +553,51 @@ public final class StorageManager: @unchecked Sendable {
         var updatedStudents = students
         var hasChanges = false
 
-        // Optimisation majeure : Regrouper par classe pour n'effectuer qu'une seule requête par classe
+        // Regrouper par classe
         let classNames = Array(Set(students.compactMap { $0.classe.isEmpty ? nil : Student.sanitizeFolderName($0.classe) })).sorted()
         var classContentsCache: [String: Set<String>] = [:]
         let totalClasses = max(1, classNames.count)
 
-        // Phase 1 : Vérification Cloud par classe (50% de la progression de cette phase)
-        for (cIndex, className) in classNames.enumerated() {
-            let classProgress = Double(cIndex) / Double(totalClasses) * 0.50
-            onProgress?(classProgress, "Vérification Cloud • Classe \(className) (\(cIndex + 1)/\(totalClasses))...")
-
-            let classFolder = "Evaluations/Eleves/\(className)"
-            try? await activeProvider.createDirectory(at: classFolder)
-            if let items = try? await activeProvider.listContents(at: classFolder) {
-                classContentsCache[className] = Set(items.filter { $0.isDirectory }.map { $0.name.lowercased() })
-            } else {
-                classContentsCache[className] = []
+        if let knownCloudDirs {
+            // Chemin ultra-rapide : on connaît déjà toute l'arborescence depuis le snapshot récursif !
+            let lowerDirs = Set(knownCloudDirs.map { $0.lowercased() })
+            for className in classNames {
+                let prefix = "evaluations/eleves/\(className.lowercased())/"
+                var studentFolders = Set<String>()
+                for dir in lowerDirs where dir.hasPrefix(prefix) {
+                    let remainder = String(dir.dropFirst(prefix.count))
+                    if !remainder.isEmpty && !remainder.contains("/") {
+                        studentFolders.insert(remainder)
+                    }
+                }
+                classContentsCache[className] = studentFolders
             }
+            onProgress?(0.50, "Dossiers de classes vérifiés (\(totalClasses)/\(totalClasses))")
+        } else {
+            // Phase 1 parallélisée : 1 requête `listContents` par classe en parallèle
+            let provider = self.activeProvider
+            await withTaskGroup(of: (String, Set<String>).self) { group in
+                for className in classNames {
+                    group.addTask {
+                        let classFolder = "Evaluations/Eleves/\(className)"
+                        let items = (try? await provider.listContents(at: classFolder)) ?? []
+                        if items.isEmpty {
+                            try? await provider.createDirectory(at: classFolder)
+                        }
+                        let names = Set(items.filter { $0.isDirectory }.map { $0.name.lowercased() })
+                        return (className, names)
+                    }
+                }
+                var completed = 0
+                for await (className, names) in group {
+                    completed += 1
+                    classContentsCache[className] = names
+                    let classProgress = Double(completed) / Double(totalClasses) * 0.50
+                    onProgress?(classProgress, "Vérification Cloud • Classe \(className) (\(completed)/\(totalClasses))...")
+                }
+            }
+            onProgress?(0.50, "Dossiers de classes synchronisés (\(totalClasses)/\(totalClasses))")
         }
-        onProgress?(0.50, "Dossiers de classes synchronisés (\(totalClasses)/\(totalClasses))")
 
         // Phase 2 : Vérification fine des dossiers et partages élèves (50% -> 100%)
         let totalStudents = max(1, students.count)
@@ -537,30 +686,36 @@ public final class StorageManager: @unchecked Sendable {
         public var id: String { path }
         public var name: String
         public var path: String
-        public var isCorrected: Bool
 
         /// URL locale du fichier PDF
         public var fileURL: URL {
             URL(fileURLWithPath: path)
         }
 
-        /// Nom de fichier brut sans préfixe d'état (ex: "CORRIGE_DS1.pdf" -> "DS1.pdf")
+        /// Nom de fichier utilisé comme clé dans `Configuration/evaluations.json`
         public var rawFileName: String {
-            if name.hasPrefix("CORRIGE_") {
-                return String(name.dropFirst("CORRIGE_".count))
-            } else if name.hasPrefix("Finished_") {
-                return String(name.dropFirst("Finished_".count))
-            }
-            return name
+            name
         }
 
-        /// Titre lisible affiché à l'enseignant (sans préfixe CORRIGE_ ni extension .pdf pour économiser l'espace)
+        /// Titre lisible affiché à l'enseignant (sans extension .pdf)
         public var cleanTitle: String {
-            var title = rawFileName
+            var title = name
             if title.lowercased().hasSuffix(".pdf") {
                 title = String(title.dropLast(4))
             }
             return title
+        }
+
+        /// Clé canonique indépendante du préfixe de chemin ou de la normalisation Unicode (NFC/NFD)
+        public var canonicalDocumentKey: String {
+            let fileName = rawFileName.isEmpty
+                ? URL(fileURLWithPath: path).lastPathComponent
+                : rawFileName
+            return fileName.precomposedStringWithCanonicalMapping.lowercased()
+        }
+
+        public func isSameDocument(as other: ScanItem) -> Bool {
+            canonicalDocumentKey == other.canonicalDocumentKey
         }
     }
 
@@ -575,8 +730,7 @@ public final class StorageManager: @unchecked Sendable {
             .filter { $0.pathExtension.lowercased() == "pdf" }
             .map { fileURL in
                 let name = fileURL.lastPathComponent
-                let isCorr = name.hasPrefix("CORRIGE_") || name.hasPrefix("Finished_")
-                return ScanItem(name: name, path: "\(folder)/\(name)", isCorrected: isCorr)
+                return ScanItem(name: name, path: "\(folder)/\(name)")
             }
             .sorted { $0.name < $1.name }
     }
@@ -589,13 +743,12 @@ public final class StorageManager: @unchecked Sendable {
         return items
             .filter { !$0.isDirectory && $0.name.lowercased().hasSuffix(".pdf") }
             .map { item in
-                let isCorr = item.name.hasPrefix("CORRIGE_") || item.name.hasPrefix("Finished_")
-                return ScanItem(name: item.name, path: item.path, isCorrected: isCorr)
+                ScanItem(name: item.name, path: item.path)
             }
             .sorted { $0.name < $1.name }
     }
 
-    /// Liste tous les fichiers PDF en attente ou corrigés dans `Evaluations/A corriger`
+    /// Liste tous les fichiers PDF en attente dans `Evaluations/A corriger`
     /// (Interroge le cache local sécurisé, et synchronise au préalable avec le Cloud si en ligne).
     public func listScans() async throws -> [ScanItem] {
         try? await localCacheProvider.createDirectory(at: "Evaluations/A corriger")
@@ -610,33 +763,9 @@ public final class StorageManager: @unchecked Sendable {
         return items
             .filter { !$0.isDirectory && $0.name.lowercased().hasSuffix(".pdf") }
             .map { item in
-                let isCorr = item.name.hasPrefix("CORRIGE_") || item.name.hasPrefix("Finished_")
-                return ScanItem(name: item.name, path: item.path, isCorrected: isCorr)
+                ScanItem(name: item.name, path: item.path)
             }
             .sorted { $0.name < $1.name }
-    }
-
-    /// Marque un scan comme "CORRIGÉ" en préfixant son nom par `CORRIGE_`
-    public func markScan(scan: ScanItem, asCorrected: Bool) async throws {
-        let currentDir = "Evaluations/A corriger"
-        let newName: String
-        if asCorrected {
-            newName = scan.name.hasPrefix("CORRIGE_") ? scan.name : "CORRIGE_\(scan.name)"
-        } else {
-            newName = scan.rawFileName
-        }
-        guard newName != scan.name else { return }
-
-        // 1. Renommer dans le cache local
-        try? await localCacheProvider.moveItem(from: "\(currentDir)/\(scan.name)", to: "\(currentDir)/\(newName)")
-
-        // 2. Si en ligne, renommer également dans le Cloud et déclencher le nettoyage Règle 3
-        if NetworkMonitor.shared.isOnline && !(activeProvider is LocalStorageProvider) {
-            try? await activeProvider.moveItem(from: "\(currentDir)/\(scan.name)", to: "\(currentDir)/\(newName)")
-            Task.detached {
-                await OfflineSyncEngine.shared.performSync(storageManager: self, isOnline: true)
-            }
-        }
     }
 
     // MARK: - Gestion des Évaluations passées (`Evaluations/Backup`)

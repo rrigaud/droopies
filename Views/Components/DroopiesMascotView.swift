@@ -66,8 +66,8 @@ public struct DroopiesMascotView: View {
             radius: size * (isFloating ? 0.18 : 0.12),
             y: size * (isFloating ? 0.08 : 0.04)
         )
-        .offset(y: (isAnimated && isFloating) ? -7 : 7)
-        .scaleEffect((isAnimated && isBreathing) ? 1.05 : 0.98)
+        .offset(y: isAnimated ? (isFloating ? -7 : 7) : 0)
+        .scaleEffect(isAnimated ? (isBreathing ? 1.05 : 0.98) : 1.0)
         .onAppear {
             if isAnimated {
                 withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {

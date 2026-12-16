@@ -3,7 +3,7 @@
 //  Droopies
 //
 //  Section Administrative : Gestion complète des élèves et des classes.
-//  - Colonnes dans l'ordre : Classe, Nom, Sexe, Identifiant, Mot de passe, Dossier, Partage, URL, Actions
+//  - Tableau unifié adaptatif : Classe, Nom & Prénom, Sexe (masqué si fenêtre étroite), Identifiant, Mot de passe, Cloud, Actions (•••)
 //  - Mode sélection multiple native avec Barre d'actions groupées (Batch Actions) flottante
 //  - Synchronisation continue avec le Cloud et génération instantanée des mots de passe.
 //
@@ -51,12 +51,8 @@ public struct StudentsManagementView: View {
     @State private var showDeleteConfirmation: Bool = false
     @State private var studentToDelete: Student? = nil
     @State private var showBatchDeleteConfirmation: Bool = false
-    @State private var copiedUrlStudentId: Int? = nil
     @State private var toastMessage: String? = nil
     @State private var isExportingCSV: Bool = false
-
-    // Mode Accordéon pour affichage compact / Portrait
-    @State private var expandedStudentIds: Set<Int> = []
 
     // État réel de l'existence des dossiers Cloud et du nombre de copies
     public enum StudentFolderStatus: Equatable {
@@ -99,6 +95,8 @@ public struct StudentsManagementView: View {
     public var body: some View {
         GeometryReader { geometry in
             let isCompact = geometry.size.width < 960
+            let showGenderColumn = geometry.size.width >= 660
+            let isTightWidth = geometry.size.width < 760
 
             ZStack(alignment: .bottom) {
                 ScrollView {
@@ -106,14 +104,10 @@ public struct StudentsManagementView: View {
                         // MARK: - Barre de Filtre par Classe, Recherche & Sélection
                         classesFilterBar(isCompact: isCompact)
 
-                        // MARK: - Tableau des élèves (Adaptatif : Accordéon si Portrait/Compact, Grand Tableau si Paysage/Large)
-                        if isCompact {
-                            studentsCompactAccordionView
-                        } else {
-                            studentsTableView
-                        }
+                        // MARK: - Tableau unifié des élèves (iPad Portrait/Paysage & macOS)
+                        studentsTableView(showGender: showGenderColumn, isTightWidth: isTightWidth)
                     }
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, isTightWidth ? 16 : 24)
                     #if os(iOS)
                     .padding(.top, 8)
                     #else
@@ -434,354 +428,80 @@ public struct StudentsManagementView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Tableau des Élèves (Colonnes dans l'ordre demandé)
+    // MARK: - Tableau Unifié des Élèves (Grid natif adaptatif)
 
-    private var studentsTableView: some View {
-        VStack(spacing: 0) {
-            // En-tête du tableau
-            HStack(spacing: 8) {
-                if isSelectionMode {
-                    Text("")
-                        .frame(width: 28)
-                }
-
-                Text("Classe")
-                    .font(.caption.bold())
-                    .frame(width: 70, alignment: .center)
-
-                Text("Nom & Prénom")
-                    .font(.caption.bold())
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Text("Sexe")
-                    .font(.caption.bold())
-                    .frame(width: 50, alignment: .center)
-
-                Text("Identifiant")
-                    .font(.caption.bold())
-                    .frame(width: 130, alignment: .leading)
-
-                Text("Mot de passe")
-                    .font(.caption.bold())
-                    .frame(width: 130, alignment: .leading)
-
-                Text("Dossier")
-                    .font(.caption.bold())
-                    .frame(width: 130, alignment: .center)
-
-                Text("Partage")
-                    .font(.caption.bold())
-                    .frame(width: 80, alignment: .center)
-
-                Text("URL")
-                    .font(.caption.bold())
-                    .frame(width: 70, alignment: .center)
-
-                Text("Actions")
-                    .font(.caption.bold())
-                    .frame(width: 70, alignment: .trailing)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
-
+    private func studentsTableView(showGender: Bool, isTightWidth: Bool) -> some View {
+        Group {
             if filteredStudents.isEmpty {
                 emptyStudentsPlaceholder
             } else {
-                LazyVStack(spacing: 6) {
-                    ForEach(filteredStudents) { student in
-                        studentRow(student: student)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(
-                                        selectedStudentIds.contains(student.id)
-                                            ? Color.blue.opacity(0.12)
-                                            : Color.primary.opacity(0.025)
-                                    )
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(
-                                        selectedStudentIds.contains(student.id)
-                                            ? Color.blue.opacity(0.4)
-                                            : Color.primary.opacity(0.06),
-                                        lineWidth: 1
-                                    )
-                            )
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - Vue Accordéon Compacte (Mode Portrait & Écrans Étroits)
-
-    private var studentsCompactAccordionView: some View {
-        VStack(spacing: 0) {
-            // En-tête simplifié pour la vue compacte
-            HStack(spacing: 10) {
-                if isSelectionMode {
-                    Text("")
-                        .frame(width: 28)
-                }
-
-                Text("Classe")
-                    .font(.caption.bold())
-                    .frame(width: 58, alignment: .center)
-
-                Text("Élève (\(filteredStudents.count))")
-                    .font(.caption.bold())
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Text("Statut Cloud")
-                    .font(.caption.bold())
-                    .frame(width: 110, alignment: .center)
-
-                Text("")
-                    .frame(width: 24)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 4)
-
-            if filteredStudents.isEmpty {
-                emptyStudentsPlaceholder
-            } else {
-                LazyVStack(spacing: 8) {
-                    ForEach(filteredStudents) { student in
-                        studentCompactAccordionCard(student: student)
-                    }
-                }
-                .padding(.top, 4)
-            }
-        }
-    }
-
-    // MARK: - Carte Accordéon Élève (Option 3 Native)
-
-    @ViewBuilder
-    private func studentCompactAccordionCard(student: Student) -> some View {
-        let isExpanded = expandedStudentIds.contains(student.id)
-        let isSelected = selectedStudentIds.contains(student.id)
-
-        VStack(spacing: 0) {
-            // Ligne principale (Toujours visible et aérée)
-            HStack(spacing: 10) {
-                // Case de sélection
-                if isSelectionMode {
-                    Button {
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
-                            if selectedStudentIds.contains(student.id) {
-                                selectedStudentIds.remove(student.id)
-                            } else {
-                                selectedStudentIds.insert(student.id)
-                            }
+                Grid(
+                    alignment: .leading,
+                    horizontalSpacing: isTightWidth ? 8 : 12,
+                    verticalSpacing: 9
+                ) {
+                    GridRow {
+                        if isSelectionMode {
+                            Color.clear
+                                .frame(width: 24, height: 1)
+                                .fixedSize()
+                                .gridColumnAlignment(.center)
                         }
-                    } label: {
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 19))
-                            .foregroundColor(isSelected ? .blue : .secondary.opacity(0.5))
+
+                        Text("Classe")
+                            .fixedSize(horizontal: true, vertical: false)
+                            .gridColumnAlignment(.center)
+
+                        Text("Nom & Prénom")
+                            .lineLimit(1)
+                            .frame(minWidth: 95, maxWidth: .infinity, alignment: .leading)
+
+                        if showGender {
+                            Text("Sexe")
+                                .fixedSize(horizontal: true, vertical: false)
+                                .gridColumnAlignment(.center)
+                        }
+
+                        Text("Identifiant")
+                            .fixedSize(horizontal: true, vertical: false)
+
+                        Text("Mot de passe")
+                            .fixedSize(horizontal: true, vertical: false)
+
+                        Text("Cloud")
+                            .fixedSize(horizontal: true, vertical: false)
+                            .gridColumnAlignment(.center)
+
+                        Color.clear
+                            .frame(width: 24, height: 1)
+                            .fixedSize()
+                            .gridColumnAlignment(.trailing)
                     }
-                    .buttonStyle(.plain)
-                    .frame(width: 28)
-                }
-
-                // 1. Badge Classe
-                BadgeView(student.classe, style: .info)
-                    .frame(width: 58, alignment: .center)
-
-                // 2. Nom & Prénom (Priorité absolue avec tout l'espace disponible)
-                Text(student.name)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                // 3. Statut Cloud compact combiné
-                compactCloudStatusBadge(for: student)
-                    .frame(width: 110, alignment: .center)
-
-                // 4. Chevron interactif avec rotation fluide
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.caption.bold())
                     .foregroundColor(.secondary)
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .frame(width: 24, alignment: .center)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                    if isExpanded {
-                        expandedStudentIds.remove(student.id)
-                    } else {
-                        expandedStudentIds.insert(student.id)
+
+                    ForEach(filteredStudents) { student in
+                        Divider()
+                            .gridCellUnsizedAxes(.horizontal)
+                            .opacity(0.5)
+
+                        studentGridRow(
+                            student: student,
+                            showGender: showGender,
+                            isTightWidth: isTightWidth
+                        )
                     }
                 }
-            }
-
-            // Panneau dépliable avec détails complets natifs
-            if isExpanded {
-                VStack(spacing: 12) {
-                    Divider()
-                        .padding(.horizontal, 10)
-
-                    // 2 Cartes côte à côte (Identifiants & Cloud)
-                    HStack(alignment: .top, spacing: 12) {
-                        // Carte Identifiants
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "person.text.rectangle")
-                                    .foregroundColor(.blue)
-                                Text("CONNEXION ÉLÈVE")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundColor(.secondary)
-                            }
-
-                            HStack(spacing: 6) {
-                                Text("Identifiant :")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.secondary)
-                                Text(student.login)
-                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                Button {
-                                    copyToClipboard(student.login, for: student.id)
-                                } label: {
-                                    Image(systemName: copiedUrlStudentId == student.id ? "checkmark" : "doc.on.doc")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(.blue)
-                                }
-                                .buttonStyle(.plain)
-                            }
-
-                            HStack(spacing: 6) {
-                                Text("Mot de passe :")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.secondary)
-                                Text(student.password)
-                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                    .foregroundColor(.blue)
-                                Spacer()
-                                Button {
-                                    copyToClipboard(student.password, for: student.id)
-                                } label: {
-                                    Image(systemName: copiedUrlStudentId == student.id ? "checkmark" : "doc.on.doc")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(.blue)
-                                }
-                                .buttonStyle(.plain)
-                            }
-
-                            HStack(spacing: 6) {
-                                Text("Genre :")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.secondary)
-                                Text(student.gender == .female ? "Fille (F)" : "Garçon (M)")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundColor(student.gender == .female ? .pink : .blue)
-                            }
-                        }
-                        .padding(10)
-                        .background(Color.primary.opacity(0.03))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-
-                        // Carte Dossier Cloud & Partage
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "icloud.fill")
-                                    .foregroundColor(.indigo)
-                                Text("DOSSIER & PARTAGE")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundColor(.secondary)
-                            }
-
-                            HStack(spacing: 6) {
-                                Text("Dossier :")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.secondary)
-                                folderStatusView(for: student)
-                            }
-
-                            HStack(spacing: 6) {
-                                Text("Partage :")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.secondary)
-                                if !student.urlDropbox.isEmpty {
-                                    BadgeView("Actif", icon: "link", style: .success)
-                                } else {
-                                    BadgeView("En cours", style: .warning)
-                                }
-                            }
-
-                            if !student.urlDropbox.isEmpty {
-                                Button {
-                                    copyToClipboard(student.urlDropbox, for: student.id)
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: copiedUrlStudentId == student.id ? "checkmark" : "link")
-                                        Text(copiedUrlStudentId == student.id ? "Lien copié !" : "Copier l'URL Cloud")
-                                    }
-                                    .font(.system(size: 11, weight: .semibold))
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.mini)
-                            }
-                        }
-                        .padding(10)
-                        .background(Color.primary.opacity(0.03))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                    }
-                    .padding(.horizontal, 10)
-
-                    // Barre d'actions rapides (Modifier / Supprimer)
-                    HStack(spacing: 12) {
-                        Spacer()
-
-                        Button {
-                            if appState.isOnline {
-                                activeSheet = .editStudent(student)
-                            }
-                        } label: {
-                            Label("Modifier", systemImage: "pencil")
-                                .font(.system(size: 12, weight: .semibold))
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(!appState.isOnline)
-                        .opacity(appState.isOnline ? 1.0 : 0.45)
-
-                        Button(role: .destructive) {
-                            if appState.isOnline {
-                                studentToDelete = student
-                                showDeleteConfirmation = true
-                            }
-                        } label: {
-                            Label("Supprimer", systemImage: "trash")
-                                .font(.system(size: 12, weight: .semibold))
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(.red)
-                        .controlSize(.small)
-                        .disabled(!appState.isOnline)
-                        .opacity(appState.isOnline ? 1.0 : 0.45)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 10)
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, isTightWidth ? 12 : 14)
+                .padding(.vertical, 10)
+                .background(Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.primary.opacity(0.07), lineWidth: 1)
+                )
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(isSelected ? Color.blue.opacity(0.07) : (isExpanded ? Color.primary.opacity(0.03) : Color.primary.opacity(0.015)))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(isSelected ? Color.blue.opacity(0.35) : (isExpanded ? Color.blue.opacity(0.2) : Color.primary.opacity(0.08)), lineWidth: 1)
-        )
     }
 
     // MARK: - Placeholder si aucun élève
@@ -804,140 +524,120 @@ public struct StudentsManagementView: View {
         .padding(.top, 60)
     }
 
-    // MARK: - Ligne Élève
+    // MARK: - Ligne Élève (GridRow)
 
-    @ViewBuilder
-    private func studentRow(student: Student) -> some View {
-        HStack(spacing: 8) {
-            // Case de sélection
+    private func studentGridRow(student: Student, showGender: Bool, isTightWidth: Bool) -> some View {
+        let isSelected = selectedStudentIds.contains(student.id)
+
+        return GridRow(alignment: .center) {
             if isSelectionMode {
                 Button {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
-                        if selectedStudentIds.contains(student.id) {
-                            selectedStudentIds.remove(student.id)
-                        } else {
-                            selectedStudentIds.insert(student.id)
-                        }
-                    }
+                    toggleStudentSelection(student.id)
                 } label: {
-                    Image(systemName: selectedStudentIds.contains(student.id) ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 18))
-                        .foregroundColor(selectedStudentIds.contains(student.id) ? .blue : .secondary.opacity(0.5))
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 17))
+                        .foregroundColor(isSelected ? .blue : .secondary.opacity(0.5))
                 }
                 .buttonStyle(.plain)
-                .frame(width: 28)
             }
 
             // 1. Classe
             BadgeView(student.classe, style: .info)
-                .frame(width: 70, alignment: .center)
+                .fixedSize(horizontal: true, vertical: false)
 
-            // 2. Nom & Prénom
+            // 2. Nom & Prénom (élastique)
             Text(student.name)
                 .font(.system(size: 14, weight: .semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundColor(isSelected ? .blue : .primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(minWidth: 95, maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if isSelectionMode {
+                        toggleStudentSelection(student.id)
+                    }
+                }
 
-            // 3. Sexe
-            Text(student.gender == .female ? "F" : "M")
-                .font(.caption2.bold())
-                .foregroundColor(student.gender == .female ? .pink : .blue)
-                .frame(width: 50, alignment: .center)
+            // 3. Sexe (masqué automatiquement sur fenêtres vraiment étroites)
+            if showGender {
+                Text(student.gender == .female ? "F" : "M")
+                    .font(.caption2.bold())
+                    .foregroundColor(student.gender == .female ? .pink : .blue)
+                    .fixedSize()
+            }
 
             // 4. Identifiant
             Text(student.login)
                 .font(.system(.caption, design: .monospaced))
                 .foregroundColor(.secondary)
-                .frame(width: 130, alignment: .leading)
                 .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(minWidth: isTightWidth ? 72 : 85, maxWidth: 145, alignment: .leading)
 
             // 5. Mot de passe
             Text(student.password)
                 .font(.system(.caption, design: .monospaced, weight: .medium))
                 .foregroundColor(.secondary)
-                .frame(width: 130, alignment: .leading)
                 .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(minWidth: isTightWidth ? 68 : 80, maxWidth: 125, alignment: .leading)
 
-            // 6. Dossier Cloud (Gestion 100% automatique)
-            folderStatusView(for: student)
-                .frame(width: 130, alignment: .center)
+            // 6. Cloud (Dossier + Partage combinés)
+            compactCloudStatusBadge(for: student)
+                .fixedSize(horizontal: true, vertical: false)
 
-            // 7. Partage (Gestion 100% automatique)
-            Group {
-                if !student.urlDropbox.isEmpty {
-                    BadgeView("Actif", icon: "link", style: .success)
-                } else {
-                    HStack(spacing: 4) {
-                        ProgressView()
-                            .controlSize(.mini)
-                        Text("Création...")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(.blue)
+            // 7. Actions (Copier URL, Modifier, Supprimer)
+            Menu {
+                Button {
+                    if !student.urlDropbox.isEmpty {
+                        copyToClipboard(student.urlDropbox)
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(Color.blue.opacity(0.1))
-                    .clipShape(Capsule())
+                } label: {
+                    Label("Copier l'URL", systemImage: "doc.on.doc")
                 }
-            }
-            .frame(width: 80, alignment: .center)
+                .disabled(student.urlDropbox.isEmpty)
 
-            // 8. URL (Bouton copier / ouvrir)
-            Group {
-                if !student.urlDropbox.isEmpty {
-                    Button {
-                        copyToClipboard(student.urlDropbox, for: student.id)
-                    } label: {
-                        HStack(spacing: 2) {
-                            Image(systemName: copiedUrlStudentId == student.id ? "checkmark" : "doc.on.doc")
-                                .font(.caption2)
-                            Text(copiedUrlStudentId == student.id ? "Copié" : "Copier")
-                                .font(.system(size: 10, weight: .semibold))
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(Color.blue.opacity(0.1))
-                        .foregroundColor(.blue)
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Text("—")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-            }
-            .frame(width: 70, alignment: .center)
-
-            // 9. Actions (Modifier / Supprimer)
-            HStack(spacing: 8) {
                 Button {
                     if appState.isOnline {
                         activeSheet = .editStudent(student)
                     }
                 } label: {
-                    Image(systemName: "pencil")
-                        .foregroundColor(appState.isOnline ? .blue : .secondary)
+                    Label("Modifier", systemImage: "pencil")
                 }
-                .buttonStyle(.plain)
                 .disabled(!appState.isOnline)
-                .opacity(appState.isOnline ? 1.0 : 0.45)
 
-                Button {
+                Divider()
+
+                Button(role: .destructive) {
                     if appState.isOnline {
                         studentToDelete = student
                         showDeleteConfirmation = true
                     }
                 } label: {
-                    Image(systemName: "trash")
-                        .foregroundColor(appState.isOnline ? .red : .secondary)
+                    Label("Supprimer", systemImage: "trash")
                 }
-                .buttonStyle(.plain)
                 .disabled(!appState.isOnline)
-                .opacity(appState.isOnline ? 1.0 : 0.45)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 16))
+                    .foregroundStyle(.secondary)
             }
-            .frame(width: 70, alignment: .trailing)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
+    }
+
+    private func toggleStudentSelection(_ id: Int) {
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+            if selectedStudentIds.contains(id) {
+                selectedStudentIds.remove(id)
+            } else {
+                selectedStudentIds.insert(id)
+            }
+        }
     }
 
     // MARK: - Barre d'Actions Groupées Flottante (Floating Batch Bar)
@@ -1118,43 +818,9 @@ public struct StudentsManagementView: View {
         }
     }
 
-    @ViewBuilder
-    private func folderStatusView(for student: Student) -> some View {
-        let status = folderStatuses[student.id] ?? (student.urlDropbox.isEmpty ? .missing : .checking)
-        switch status {
-        case .checking:
-            HStack(spacing: 4) {
-                ProgressView()
-                    .controlSize(.mini)
-                Text("Vérification...")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(Color.primary.opacity(0.05))
-            .clipShape(Capsule())
-        case .exists(let copies):
-            let copyText = copies <= 1 ? "\(copies) copie" : "\(copies) copies"
-            BadgeView(copyText, icon: "checkmark.circle.fill", style: .success)
-        case .missing:
-            HStack(spacing: 4) {
-                ProgressView()
-                    .controlSize(.mini)
-                Text("Création...")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.blue)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(Color.blue.opacity(0.1))
-            .clipShape(Capsule())
-        }
-    }
-
     // MARK: - Actions Utilitaires
 
-    private func copyToClipboard(_ text: String, for studentId: Int) {
+    private func copyToClipboard(_ text: String) {
         #if canImport(AppKit)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
@@ -1162,11 +828,7 @@ public struct StudentsManagementView: View {
         UIPasteboard.general.string = text
         #endif
 
-        copiedUrlStudentId = studentId
-        Task {
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            copiedUrlStudentId = nil
-        }
+        showToast("URL de partage copiée dans le presse-papiers")
     }
 
     private func showToast(_ msg: String) {

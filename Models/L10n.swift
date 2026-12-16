@@ -168,7 +168,7 @@ public struct L10n: Sendable {
             .cloudConnect: "Se connecter à Dropbox",
             .cloudNextcloudDesc: "Support du protocole WebDAV pour le cloud académique (apps.education.fr) ou serveur personnel.",
             .cloudOneDriveDesc: "Intégration de l'API Microsoft Graph (Microsoft 365 Éducation) en cours de développement.",
-            .cloudGoogleDriveDesc: "Intégration de l'API Google Drive v3 (Google Workspace for Education) en cours de développement.",
+            .cloudGoogleDriveDesc: "Synchronisation native via l'API Google Drive v3 avec accès sécurisé limité aux fichiers Droopies (drive.file).",
 
             .studentsTitle: "Gestion des Élèves",
             .studentsAdd: "Ajouter un élève",
@@ -267,7 +267,7 @@ public struct L10n: Sendable {
             .cloudConnect: "Se connecter à Dropbox",
             .cloudNextcloudDesc: "Support du protocole WebDAV pour le cloud académique (apps.education.fr) ou serveur personnel.",
             .cloudOneDriveDesc: "Intégration de l'API Microsoft Graph (Microsoft 365 Éducation) en cours de développement.",
-            .cloudGoogleDriveDesc: "Intégration de l'API Google Drive v3 (Google Workspace for Education) en cours de développement.",
+            .cloudGoogleDriveDesc: "Synchronisation native via l'API Google Drive v3 avec accès sécurisé limité aux fichiers Droopies (drive.file).",
 
             .studentsTitle: "Gestion des Élèves",
             .studentsAdd: "Ajouter un élève",
@@ -366,7 +366,7 @@ public struct L10n: Sendable {
             .cloudConnect: "Sign in with Dropbox",
             .cloudNextcloudDesc: "Native WebDAV support for academic clouds (apps.education.fr) or private Nextcloud servers.",
             .cloudOneDriveDesc: "Microsoft Graph API integration (Microsoft 365 Education) currently in development.",
-            .cloudGoogleDriveDesc: "Google Drive API v3 integration (Google Workspace for Education) currently in development.",
+            .cloudGoogleDriveDesc: "Native synchronization via Google Drive API v3 with secure access scoped to Droopies files (drive.file).",
 
             .studentsTitle: "Student Management",
             .studentsAdd: "Add a Student",
@@ -465,7 +465,7 @@ public struct L10n: Sendable {
             .cloudConnect: "Iniciar sesión con Dropbox",
             .cloudNextcloudDesc: "Soporte nativo WebDAV para nube académica o servidor Nextcloud personal.",
             .cloudOneDriveDesc: "Integración con Microsoft Graph API (Microsoft 365 Educación) en desarrollo.",
-            .cloudGoogleDriveDesc: "Integración con Google Drive API v3 (Google Workspace for Education) en desarrollo.",
+            .cloudGoogleDriveDesc: "Sincronización nativa con Google Drive API v3 con acceso seguro limitado a los archivos de Droopies (drive.file).",
 
             .studentsTitle: "Gestión de Alumnos",
             .studentsAdd: "Añadir un alumno",
@@ -564,7 +564,7 @@ public struct L10n: Sendable {
             .cloudConnect: "Accedi con Dropbox",
             .cloudNextcloudDesc: "Supporto nativo WebDAV per cloud scolastici o server Nextcloud privati.",
             .cloudOneDriveDesc: "Integrazione Microsoft Graph API (Microsoft 365 Education) in sviluppo.",
-            .cloudGoogleDriveDesc: "Integrazione Google Drive API v3 (Google Workspace for Education) in sviluppo.",
+            .cloudGoogleDriveDesc: "Sincronizzazione nativa tramite Google Drive API v3 con accesso sicuro limitato ai file di Droopies (drive.file).",
 
             .studentsTitle: "Gestione Studenti",
             .studentsAdd: "Aggiungi studente",
@@ -663,7 +663,7 @@ public struct L10n: Sendable {
             .cloudConnect: "Mit Dropbox anmelden",
             .cloudNextcloudDesc: "Nativer WebDAV-Support für Schul-Clouds oder eigene Nextcloud-Server.",
             .cloudOneDriveDesc: "Microsoft Graph API Integration (Microsoft 365 Education) in Entwicklung.",
-            .cloudGoogleDriveDesc: "Google Drive API v3 Integration (Google Workspace for Education) in Entwicklung.",
+            .cloudGoogleDriveDesc: "Native Synchronisation über die Google Drive API v3 mit sicherem Zugriff auf Droopies-Dateien (drive.file).",
 
             .studentsTitle: "Schülerverwaltung",
             .studentsAdd: "Schüler hinzufügen",

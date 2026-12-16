@@ -39,9 +39,13 @@ public struct SplashSetupView: View {
     @State private var connectedUserDisplayName: String? = nil
     @State private var connectedUserEmail: String? = nil
 
-    // Réglages avancés (App Key personnalisée)
+    // Réglages avancés (App Key Dropbox / Client ID Google / Serveur Nextcloud)
     @State private var showAdvancedAppKey: Bool = false
     @State private var customAppKey: String = ""
+    @State private var customGoogleClientID: String = UserDefaults.standard.string(forKey: "droopies_gdrive_client_id") ?? ""
+    @State private var nextcloudServerURL: String = UserDefaults.standard.string(forKey: "droopies_nextcloud_server_url") ?? ""
+    @State private var nextcloudManualLogin: String = ""
+    @State private var nextcloudManualPassword: String = ""
 
     @State private var isCheckingFolder: Bool = false
     @State private var folderStatusMessage: String? = nil
@@ -60,6 +64,8 @@ public struct SplashSetupView: View {
     // Progression fluide et dynamique échelonnée étape par étape (0.05 -> 1.0)
     @State private var progressValue: Double = 0.05
     @State private var progressLabel: String = "Connexion sécurisée à votre compte Cloud..."
+    @State private var showContinueLocalFallback: Bool = false
+    @State private var didContinueInBackground: Bool = false
 
     public init(appState: AppState, isSwitcherMode: Bool = false, onFinish: @escaping () -> Void) {
         self.appState = appState
@@ -99,7 +105,20 @@ public struct SplashSetupView: View {
             }
         }
         .sheet(isPresented: $showFolderPicker) {
-            let providerToUse: StorageProvider = (appState.storageManager.activeProvider as? DropboxStorageProvider) ?? DropboxStorageProvider()
+            let providerToUse: StorageProvider = {
+                if let current = appState.storageManager.activeProvider as? any CloudAccountConfigurableProvider,
+                   current.providerType == effectiveProviderType {
+                    return current
+                }
+                switch effectiveProviderType {
+                case .googleDrive:
+                    return GoogleDriveStorageProvider()
+                case .nextcloud:
+                    return NextcloudStorageProvider()
+                default:
+                    return DropboxStorageProvider()
+                }
+            }()
             CloudFolderPickerSheet(
                 provider: providerToUse,
                 initialPath: rootFolder
@@ -107,8 +126,9 @@ public struct SplashSetupView: View {
                 self.rootFolder = chosenPath
                 self.isFolderValidated = true
                 UserDefaults.standard.set(chosenPath, forKey: "droopies_selected_folder")
-                if let dropbox = providerToUse as? DropboxStorageProvider {
-                    self.appState.storageManager.setProvider(dropbox)
+                if let configurable = providerToUse as? any CloudAccountConfigurableProvider {
+                    configurable.setRootFolderPath(chosenPath)
+                    self.appState.storageManager.setProvider(configurable)
                 }
 
                 // Dès que le dossier est choisi : on masque le bloc de paramétrage
@@ -445,10 +465,39 @@ public struct SplashSetupView: View {
         Button {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                 selectedProviderType = type
+                errorMessage = nil
                 UserDefaults.standard.set(type.rawValue, forKey: "droopies_selected_provider")
-                if type != .dropbox {
+                switch type {
+                case .dropbox:
+                    let db = DropboxStorageProvider()
+                    isCloudConnected = db.isConnected
+                    connectedUserDisplayName = db.accountDisplayName
+                    connectedUserEmail = db.accountEmail
+                    cloudStatusMessage = nil
+                    rootFolder = db.rootFolderPath
+                    isFolderValidated = !db.rootFolderPath.isEmpty
+                case .googleDrive:
+                    let gd = GoogleDriveStorageProvider()
+                    isCloudConnected = gd.isConnected
+                    connectedUserDisplayName = gd.accountDisplayName
+                    connectedUserEmail = gd.accountEmail
+                    cloudStatusMessage = nil
+                    rootFolder = gd.rootFolderPath
+                    isFolderValidated = !gd.rootFolderPath.isEmpty
+                case .nextcloud:
+                    let nc = NextcloudStorageProvider()
+                    isCloudConnected = nc.isConnected
+                    connectedUserDisplayName = nc.accountDisplayName
+                    connectedUserEmail = nc.accountEmail
+                    if !nc.serverURL.isEmpty {
+                        nextcloudServerURL = nc.serverURL
+                    }
+                    cloudStatusMessage = nil
+                    rootFolder = nc.rootFolderPath
+                    isFolderValidated = !nc.rootFolderPath.isEmpty
+                case .oneDrive, .local:
                     isCloudConnected = false
-                    cloudStatusMessage = "\(label) sera activé très prochainement. Veuillez utiliser Dropbox pour le moment."
+                    cloudStatusMessage = "\(label) sera activé très prochainement. Veuillez utiliser Dropbox, Google Drive ou Nextcloud pour le moment."
                 }
             }
         } label: {
@@ -496,40 +545,7 @@ public struct SplashSetupView: View {
                     .foregroundColor(.secondary)
             }
 
-            if effectiveProviderType == .nextcloud {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Connecter votre espace Nuage Éducation (Nextcloud WebDAV) :")
-                        .font(.caption.bold())
-                        .foregroundColor(.primary)
-
-                    VStack(spacing: 8) {
-                        TextField("URL du serveur (ex: https://nuage03.apps.education.fr/...)", text: .constant(""))
-                            .textFieldStyle(.roundedBorder)
-                            .font(.caption)
-
-                        HStack(spacing: 8) {
-                            TextField("Identifiant enseignant", text: .constant(""))
-                                .textFieldStyle(.roundedBorder)
-                                .font(.caption)
-
-                            SecureField("Mot de passe d'application", text: .constant(""))
-                                .textFieldStyle(.roundedBorder)
-                                .font(.caption)
-                        }
-                    }
-
-                    HStack(spacing: 6) {
-                        Image(systemName: "sparkles")
-                            .foregroundColor(.blue)
-                        Text("Connecteur Nuage Éducation en cours d'intégration native.")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
-                }
-                .padding(14)
-                .background(Color.blue.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-            } else if effectiveProviderType == .oneDrive {
+            if effectiveProviderType == .oneDrive {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Connecter votre compte Microsoft 365 Éducation :")
                         .font(.caption.bold())
@@ -554,31 +570,6 @@ public struct SplashSetupView: View {
                 .padding(14)
                 .background(Color.blue.opacity(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
-            } else if effectiveProviderType == .googleDrive {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Connecter votre compte Google Workspace Éducation :")
-                        .font(.caption.bold())
-                        .foregroundColor(.primary)
-
-                    Button {} label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "triangle.fill")
-                            Text("Se connecter avec Google")
-                                .font(.subheadline.bold())
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(VibrantGradientButtonStyle(gradient: .electricBlue, isCompact: true))
-                    .disabled(true)
-                    .opacity(0.6)
-
-                    Text("Le support Google Drive sera activé dans la prochaine mise à jour.")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-                .padding(14)
-                .background(Color.green.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
             } else if isCloudConnected {
                 // Compte connecté avec succès
                 HStack(spacing: 12) {
@@ -587,7 +578,7 @@ public struct SplashSetupView: View {
                         .foregroundColor(.green)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(connectedUserDisplayName ?? "Enseignant Dropbox")
+                        Text(connectedUserDisplayName ?? "Enseignant \(effectiveProviderType.displayName)")
                             .font(.subheadline.bold())
                             .foregroundColor(.primary)
 
@@ -599,7 +590,7 @@ public struct SplashSetupView: View {
                     Spacer()
 
                     Button("Déconnecter") {
-                        disconnectDropbox()
+                        disconnectCloud()
                     }
                     .font(.caption.bold())
                     .foregroundColor(.red)
@@ -612,8 +603,154 @@ public struct SplashSetupView: View {
                     RoundedRectangle(cornerRadius: 14)
                         .stroke(Color.green.opacity(0.25), lineWidth: 1)
                 )
+            } else if effectiveProviderType == .nextcloud {
+                // Non connecté Nextcloud / Nuage : URL serveur + Login Flow v2 + option manuelle
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Adresse de votre serveur Nextcloud ou Nuage Éducation")
+                            .font(.caption2.bold())
+                            .foregroundColor(.secondary)
+
+                        TextField("Ex. : https://nuage03.apps.education.fr", text: $nextcloudServerURL)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(.caption, design: .monospaced))
+                            #if os(iOS)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled(true)
+                            #endif
+                    }
+
+                    Button {
+                        connectWithNextcloud1Click()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isConnectingCloud {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.white)
+                                Text("Connexion en cours...")
+                                    .font(.headline.bold())
+                            } else {
+                                CloudBrandIconView(type: .nextcloud, size: 16, isSelected: true)
+                                Text("Se connecter avec Nextcloud / Nuage")
+                                    .font(.headline.bold())
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(VibrantGradientButtonStyle(gradient: .electricBlue))
+                    .disabled(isConnectingCloud || isCheckingCloud || NextcloudAuthManager.normalizeServerURL(nextcloudServerURL) == nil)
+
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.shield.fill")
+                            .foregroundColor(.blue)
+                            .font(.caption)
+                        Text("Compatible SSO Éducation nationale (apps.education.fr) via un mot de passe d'application dédié.")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+
+                    DisclosureGroup(isExpanded: $showAdvancedAppKey) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextField("Identifiant Nextcloud", text: $nextcloudManualLogin)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(.caption, design: .monospaced))
+                                #if os(iOS)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled(true)
+                                #endif
+
+                            SecureField("Mot de passe d'application", text: $nextcloudManualPassword)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(.caption, design: .monospaced))
+
+                            HStack {
+                                Text("Créable dans Nuage › Paramètres › Sécurité.")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                Spacer()
+                                Button("Connecter manuellement") {
+                                    connectWithNextcloudManual()
+                                }
+                                .font(.caption2.bold())
+                                .disabled(
+                                    isConnectingCloud
+                                    || NextcloudAuthManager.normalizeServerURL(nextcloudServerURL) == nil
+                                    || nextcloudManualLogin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    || nextcloudManualPassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                )
+                            }
+                        }
+                        .padding(.top, 4)
+                    } label: {
+                        Text("Connexion manuelle (Mot de passe d'application)")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            } else if effectiveProviderType == .googleDrive {
+                // Non connecté Google Drive : Bouton 1-clic + Scope drive.file
+                VStack(alignment: .leading, spacing: 12) {
+                    Button {
+                        connectWithGoogleDrive1Click()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isConnectingCloud {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.white)
+                                Text("Connexion en cours...")
+                                    .font(.headline.bold())
+                            } else {
+                                CloudBrandIconView(type: .googleDrive, size: 16, isSelected: true)
+                                Text("Se connecter avec Google")
+                                    .font(.headline.bold())
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(VibrantGradientButtonStyle(gradient: .emeraldGreen))
+                    .disabled(isConnectingCloud || isCheckingCloud)
+
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.shield.fill")
+                            .foregroundColor(.green)
+                            .font(.caption)
+                        Text("Accès sécurisé drive.file : Droopies accède uniquement aux fichiers et dossiers qu'il crée.")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+
+                    DisclosureGroup(isExpanded: $showAdvancedAppKey) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Renseignez votre Client ID OAuth 2.0 (Google Cloud Console) pour autoriser la connexion à Google Drive :")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+
+                            HStack {
+                                TextField("ex: 1234567890-abc.apps.googleusercontent.com", text: $customGoogleClientID)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(.caption, design: .monospaced))
+
+                                if !customGoogleClientID.isEmpty {
+                                    Button("Effacer") {
+                                        customGoogleClientID = ""
+                                        GoogleDriveOAuthManager.shared.effectiveClientID = ""
+                                    }
+                                    .font(.caption2)
+                                }
+                            }
+                        }
+                        .padding(.top, 4)
+                    } label: {
+                        Text("Options avancées (Client ID Google)")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                }
             } else {
-                // Non connecté : Bouton 1-clic de connexion
+                // Non connecté Dropbox : Bouton 1-clic de connexion
                 VStack(alignment: .leading, spacing: 12) {
                     Button {
                         connectWithDropbox1Click()
@@ -678,7 +815,9 @@ public struct SplashSetupView: View {
                     .font(.headline.bold())
                     .foregroundColor(.primary)
 
-                Text("Droopies a besoin d'un dossier dans votre espace pour y ranger vos devoirs scannés, annotations et corrections.")
+                Text((effectiveProviderType == .googleDrive || effectiveProviderType == .nextcloud)
+                     ? "Droopies range automatiquement vos dossiers dans un dossier « Droopies » sur votre \(effectiveProviderType.displayName) pour garder votre espace organisé."
+                     : "Droopies a besoin d'un dossier dans votre espace pour y ranger vos devoirs scannés, annotations et corrections.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -916,6 +1055,21 @@ public struct SplashSetupView: View {
             }
             .frame(maxWidth: 380)
             .frame(height: 18)
+
+            if showContinueLocalFallback {
+                Button {
+                    didContinueInBackground = true
+                    self.onFinish()
+                } label: {
+                    Label("Ouvrir avec les données locales (synchro en fond)", systemImage: "bolt.horizontal.circle")
+                        .font(.caption.weight(.medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(.secondary)
+                .padding(.top, 4)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
     }
 
@@ -926,73 +1080,116 @@ public struct SplashSetupView: View {
         isCheckingCloud = true
         defer { isCheckingCloud = false }
 
-        if CommandLine.arguments.contains("-testStep1Selected") {
-            self.selectedProviderType = .dropbox
-            self.currentStep = 1
-            self.isShowingManualSetup = true
-            return
+        let isOnline = NetworkMonitor.shared.isOnline
+
+        let provider: any CloudAccountConfigurableProvider
+        let targetProviderType: AppSettings.StorageProviderType
+        if !isSwitcherMode,
+           let activeProfile = CloudAccountStore.shared.activeProfile {
+            provider = CloudAccountStore.shared.makeProvider(for: activeProfile)
+            targetProviderType = activeProfile.providerType
+        } else {
+            let savedProviderRaw = UserDefaults.standard.string(forKey: "droopies_selected_provider")
+            targetProviderType = isSwitcherMode
+                ? effectiveProviderType
+                : (AppSettings.StorageProviderType(rawValue: savedProviderRaw ?? "") ?? .dropbox)
+            switch targetProviderType {
+            case .googleDrive:
+                provider = GoogleDriveStorageProvider()
+            case .nextcloud:
+                provider = NextcloudStorageProvider()
+            default:
+                provider = DropboxStorageProvider()
+            }
         }
-        if CommandLine.arguments.contains("-testStep2") {
-            self.selectedProviderType = .dropbox
-            self.currentStep = 2
-            self.isShowingManualSetup = true
-            return
+
+        let hasCache = appState.hasUsableLocalCache
+        let hasSession = provider.isConnected
+
+        // Résolution immédiate du dossier source mémorisé
+        var savedFolder = provider.rootFolderPath
+        if savedFolder.isEmpty && targetProviderType == .dropbox {
+            savedFolder = UserDefaults.standard.string(forKey: "droopies_selected_folder") ?? ""
         }
-        if CommandLine.arguments.contains("-testStep2Connected") {
-            self.selectedProviderType = .dropbox
+        let cleanSaved = savedFolder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if targetProviderType == .dropbox && (cleanSaved.isEmpty || savedFolder == "/Droopies" || savedFolder == "Droopies" || savedFolder == "/Droopy" || savedFolder == "Droopy") {
+            savedFolder = ""
+            provider.setRootFolderPath("")
+            UserDefaults.standard.removeObject(forKey: "droopies_dropbox_root_path")
+            UserDefaults.standard.removeObject(forKey: "droopies_selected_folder")
+        }
+
+        // MARK: - CAS 0 : Ouverture Rapide & Complète (Lancement Quotidien)
+        // Pré-charge le cache local puis exécute la synchronisation complète (nouveaux PDF + miniatures)
+        // directement dans le SplashScreen afin d'ouvrir une interface toujours à jour sans clignotement.
+        if !isSwitcherMode, hasSession, !savedFolder.isEmpty, hasCache {
+            let launchStart = Date()
+
+            appState.storageManager.setProvider(provider)
+            appState.currentRootFolderPath = savedFolder
+            self.rootFolder = savedFolder
             self.isCloudConnected = true
-            self.connectedUserDisplayName = "Enseignant Dropbox"
-            self.connectedUserEmail = "enseignant@ac-academie.fr"
-            self.currentStep = 2
-            self.isShowingManualSetup = true
+            self.isFolderValidated = true
+            self.showContinueLocalFallback = false
+            self.didContinueInBackground = false
+
+            updateProgress(value: 0.14, label: "Chargement de votre espace...")
+            appState.loadLocalCacheSnapshot()
+
+            if isOnline {
+                updateProgress(value: 0.25, label: "Vérification des nouveautés Cloud...")
+
+                let fallbackTimer = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 6_000_000_000)
+                    guard !Task.isCancelled, !didContinueInBackground else { return }
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        self.showContinueLocalFallback = true
+                    }
+                }
+
+                await appState.performLaunchSplashSync { fraction, label in
+                    Task { @MainActor in
+                        guard !self.didContinueInBackground else { return }
+                        self.updateProgress(value: 0.25 + (fraction * 0.72), label: label)
+                    }
+                }
+
+                fallbackTimer.cancel()
+
+                if didContinueInBackground {
+                    return
+                }
+            } else {
+                updateProgress(value: 0.90, label: "Mode Hors-Ligne • Cache local prêt")
+            }
+
+            withAnimation(.easeOut(duration: 0.2)) {
+                self.showContinueLocalFallback = false
+            }
+
+            // Plancher minimal doux (~0,85 s) pour éviter un flash brutal et laisser la barre monter proprement à 100 %
+            let elapsed = Date().timeIntervalSince(launchStart)
+            if elapsed < 0.85 {
+                try? await Task.sleep(nanoseconds: UInt64((0.85 - elapsed) * 1_000_000_000))
+            }
+            updateProgress(value: 1.0, label: isOnline ? "Environnement prêt • Ouverture de Droopies..." : "Mode Hors-Ligne prêt • Studio actif")
+            try? await Task.sleep(nanoseconds: 180_000_000)
+            self.onFinish()
             return
         }
-        if CommandLine.arguments.contains("-testStep3") {
-            self.selectedProviderType = .dropbox
-            self.isCloudConnected = true
-            self.connectedUserDisplayName = "Enseignant Dropbox"
-            self.connectedUserEmail = "enseignant@ac-academie.fr"
-            self.currentStep = 3
-            self.isShowingManualSetup = true
-            return
-        }
-        if CommandLine.arguments.contains("-testSplash") {
-            self.isShowingManualSetup = false
-            self.isFirstLaunchOfflineBlocked = false
-            self.updateProgress(value: 0.65, label: "Chargement des classes et élèves...")
-            return
-        }
 
-        if CommandLine.arguments.contains("-testOfflineFirstLaunch") {
-            NetworkMonitor.shared.isForcedOffline = true
-        }
-
-        let isSimulatedOfflineFresh = CommandLine.arguments.contains("-testOfflineFirstLaunch")
-        let isSimulatedStepper = CommandLine.arguments.contains("-testStepper")
-
-        let isOnline = isSimulatedOfflineFresh ? false : NetworkMonitor.shared.isOnline
-
-        let provider = DropboxStorageProvider()
-        let hasCache = (isSimulatedOfflineFresh || isSimulatedStepper) ? false : ((try? await appState.storageManager.localCacheProvider.itemExists(at: "Configuration/eleves.json")) ?? false)
-        let hasSession = (isSimulatedOfflineFresh || isSimulatedStepper) ? false : provider.isConnected
-
-        // MARK: - CAS 1 : Hors-Ligne
+        // MARK: - CAS 1 : Hors-Ligne sans Cache-First prêt
         if !isOnline {
             print("[SplashSetupView] Démarrage hors-ligne détecté.")
             if hasCache || hasSession {
-                // Mode Hors-Ligne normal en classe : lecture du cache local
                 updateProgress(value: 0.40, label: "Mode Hors-Ligne • Lecture du cache local...")
-                await appState.loadInitialData { progress, label in
-                    Task { @MainActor in
-                        self.updateProgress(value: 0.40 + (progress * 0.60), label: label)
-                    }
-                }
+                appState.loadLocalCacheSnapshot()
+                try? await Task.sleep(nanoseconds: 550_000_000)
                 updateProgress(value: 1.0, label: "Mode Hors-Ligne prêt • Studio de correction actif")
-                try? await Task.sleep(nanoseconds: 200_000_000)
+                try? await Task.sleep(nanoseconds: 180_000_000)
                 self.onFinish()
                 return
             } else {
-                // Premier Lancement Hors-Ligne (appareil vierge sans compte ni cache local)
                 print("[SplashSetupView] Premier lancement hors-ligne sans données : attente de connexion Internet.")
                 self.isFirstLaunchOfflineBlocked = true
                 self.isCheckingCloud = false
@@ -1000,11 +1197,10 @@ public struct SplashSetupView: View {
             }
         }
 
-        // MARK: - CAS 2 : En Ligne
+        // MARK: - CAS 2 : En Ligne (Premier démarrage, compte non lié ou cache inexistant)
         self.isFirstLaunchOfflineBlocked = false
 
-        // Si aucun compte Cloud n'est encore associé (premier démarrage en ligne)
-        if !provider.isConnected || isSimulatedStepper {
+        if !provider.isConnected {
             print("[SplashSetupView] Premier lancement en ligne : aucun compte Cloud lié, affichage du Stepper.")
             self.isCloudConnected = false
             self.isCheckingCloud = false
@@ -1015,7 +1211,6 @@ public struct SplashSetupView: View {
             return
         }
 
-        // Compte déjà associé : vérification du compte et du dossier
         if !isShowingManualSetup {
             updateProgress(value: 0.10, label: "Connexion sécurisée à votre compte Cloud...")
         }
@@ -1024,19 +1219,6 @@ public struct SplashSetupView: View {
             let info = try await provider.testConnection()
             if !isShowingManualSetup {
                 updateProgress(value: 0.20, label: "Compte Cloud vérifié (\(info.name))")
-            }
-
-            var savedFolder = provider.rootFolderPath
-            if savedFolder.isEmpty {
-                savedFolder = UserDefaults.standard.string(forKey: "droopies_selected_folder") ?? ""
-            }
-            let cleanSaved = savedFolder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-
-            if cleanSaved.isEmpty || savedFolder == "/Droopies" || savedFolder == "Droopies" || savedFolder == "/Droopy" || savedFolder == "Droopy" {
-                savedFolder = ""
-                provider.setRootFolderPath("")
-                UserDefaults.standard.removeObject(forKey: "droopies_dropbox_root_path")
-                UserDefaults.standard.removeObject(forKey: "droopies_selected_folder")
             }
 
             var folderExists = false
@@ -1057,27 +1239,19 @@ public struct SplashSetupView: View {
 
             if !folderExists {
                 self.isDataLoaded = false
-                self.currentStep = 3 // Le compte est connecté, on propose directement de choisir le dossier
+                self.currentStep = 3
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                     self.isShowingManualSetup = true
                 }
             }
 
-            // Transition automatique : uniquement au démarrage normal avec dossier valide !
             if !isShowingManualSetup && !isSwitcherMode && folderExists && !savedFolder.isEmpty {
                 await applyAndValidateSourceFolder(savedFolder)
             }
         } catch {
             print("[SplashSetupView] Test Cloud échoué (\(error.localizedDescription)). Vérification cache local...")
             if hasCache {
-                updateProgress(value: 0.50, label: "Réseau distant indisponible • Basculement Hors-Ligne...")
-                await appState.loadInitialData { progress, label in
-                    Task { @MainActor in
-                        self.updateProgress(value: 0.50 + (progress * 0.50), label: label)
-                    }
-                }
-                updateProgress(value: 1.0, label: "Mode Hors-Ligne prêt • Studio de correction actif")
-                try? await Task.sleep(nanoseconds: 200_000_000)
+                appState.loadLocalCacheSnapshot()
                 self.onFinish()
                 return
             }
@@ -1125,10 +1299,133 @@ public struct SplashSetupView: View {
         }
     }
 
-    private func disconnectDropbox() {
+    private func connectWithGoogleDrive1Click() {
+        isConnectingCloud = true
+        errorMessage = nil
+
         Task {
-            let provider = DropboxStorageProvider()
-            try? await provider.disconnect()
+            do {
+                let idToUse = customGoogleClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : customGoogleClientID
+                let session = try await GoogleDriveOAuthManager.shared.signInWithGoogle(customClientID: idToUse)
+
+                let provider = GoogleDriveStorageProvider()
+                provider.configure(session: session, rootFolderPath: rootFolder)
+
+                await MainActor.run {
+                    UserDefaults.standard.set(AppSettings.StorageProviderType.googleDrive.rawValue, forKey: "droopies_selected_provider")
+                    self.appState.storageManager.setProvider(provider)
+                    self.isCloudConnected = true
+                    self.connectedUserDisplayName = session.displayName
+                    self.connectedUserEmail = session.email
+                    self.cloudStatusMessage = "\(session.displayName) (\(session.email))"
+                    self.isConnectingCloud = false
+                }
+
+                if !rootFolder.isEmpty {
+                    await applyAndValidateSourceFolder(rootFolder)
+                }
+            } catch {
+                await MainActor.run {
+                    self.isConnectingCloud = false
+                    if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
+                        self.errorMessage = "Échec de connexion Google Drive : \(error.localizedDescription)"
+                    }
+                }
+            }
+        }
+    }
+
+    private func connectWithNextcloud1Click() {
+        guard NextcloudAuthManager.normalizeServerURL(nextcloudServerURL) != nil else {
+            errorMessage = "Veuillez renseigner une adresse de serveur Nextcloud valide."
+            return
+        }
+        isConnectingCloud = true
+        errorMessage = nil
+
+        Task {
+            do {
+                let session = try await NextcloudAuthManager.shared.signInWithNextcloud(serverURL: nextcloudServerURL)
+                let provider = NextcloudStorageProvider()
+                provider.configure(session: session, rootFolderPath: rootFolder)
+
+                await MainActor.run {
+                    self.nextcloudServerURL = session.serverURL
+                    UserDefaults.standard.set(AppSettings.StorageProviderType.nextcloud.rawValue, forKey: "droopies_selected_provider")
+                    self.appState.storageManager.setProvider(provider)
+                    self.isCloudConnected = true
+                    self.connectedUserDisplayName = session.displayName
+                    self.connectedUserEmail = session.email
+                    self.cloudStatusMessage = "\(session.displayName) (\(session.email))"
+                    self.isConnectingCloud = false
+                }
+
+                if !rootFolder.isEmpty {
+                    await applyAndValidateSourceFolder(rootFolder)
+                }
+            } catch {
+                await MainActor.run {
+                    self.isConnectingCloud = false
+                    if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
+                        self.errorMessage = "Échec de connexion Nextcloud : \(error.localizedDescription)"
+                    }
+                }
+            }
+        }
+    }
+
+    private func connectWithNextcloudManual() {
+        isConnectingCloud = true
+        errorMessage = nil
+
+        Task {
+            do {
+                let session = try await NextcloudAuthManager.shared.verifyManualCredentials(
+                    serverURL: nextcloudServerURL,
+                    loginName: nextcloudManualLogin,
+                    appPassword: nextcloudManualPassword
+                )
+                let provider = NextcloudStorageProvider()
+                provider.configure(session: session, rootFolderPath: rootFolder)
+
+                await MainActor.run {
+                    self.nextcloudServerURL = session.serverURL
+                    UserDefaults.standard.set(AppSettings.StorageProviderType.nextcloud.rawValue, forKey: "droopies_selected_provider")
+                    self.appState.storageManager.setProvider(provider)
+                    self.isCloudConnected = true
+                    self.connectedUserDisplayName = session.displayName
+                    self.connectedUserEmail = session.email
+                    self.cloudStatusMessage = "\(session.displayName) (\(session.email))"
+                    self.isConnectingCloud = false
+                }
+
+                if !rootFolder.isEmpty {
+                    await applyAndValidateSourceFolder(rootFolder)
+                }
+            } catch {
+                await MainActor.run {
+                    self.isConnectingCloud = false
+                    self.errorMessage = "Échec de connexion Nextcloud : \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    private func disconnectCloud() {
+        Task {
+            switch effectiveProviderType {
+            case .googleDrive:
+                let provider = GoogleDriveStorageProvider()
+                try? await provider.disconnect()
+            case .nextcloud:
+                let provider = NextcloudStorageProvider()
+                try? await provider.disconnect()
+            default:
+                let provider = DropboxStorageProvider()
+                try? await provider.disconnect()
+                UserDefaults.standard.removeObject(forKey: "droopies_dropbox_token_expires_at")
+            }
+
             await MainActor.run {
                 self.isCloudConnected = false
                 self.connectedUserDisplayName = nil
@@ -1138,6 +1435,7 @@ public struct SplashSetupView: View {
                 self.isDataLoaded = false
                 self.rootFolder = ""
                 UserDefaults.standard.removeObject(forKey: "droopies_selected_folder")
+                OfflineSyncEngine.shared.resetSyncState(storageManager: appState.storageManager)
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                     self.currentStep = 2
                 }
@@ -1151,11 +1449,24 @@ public struct SplashSetupView: View {
         defer { isCheckingFolder = false }
 
         let cleanPath = folderPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.set(effectiveProviderType.rawValue, forKey: "droopies_selected_provider")
         UserDefaults.standard.set(cleanPath, forKey: "droopies_selected_folder")
-        UserDefaults.standard.set(cleanPath, forKey: "droopies_dropbox_root_path")
-        if let dropbox = appState.storageManager.activeProvider as? DropboxStorageProvider {
-            dropbox.setRootFolderPath(cleanPath)
+
+        if effectiveProviderType == .dropbox {
+            UserDefaults.standard.set(cleanPath, forKey: "droopies_dropbox_root_path")
         }
+
+        let syncedProfile = CloudAccountStore.shared.syncProfileFromSplashLogin(
+            providerType: effectiveProviderType,
+            rootFolderPath: cleanPath
+        )
+        let syncedProvider = CloudAccountStore.shared.makeProvider(for: syncedProfile)
+        syncedProvider.setRootFolderPath(cleanPath)
+        if let currentConfigurable = appState.storageManager.activeProvider as? any CloudAccountConfigurableProvider,
+           currentConfigurable.accountScopeIdentifier != syncedProvider.accountScopeIdentifier {
+            OfflineSyncEngine.shared.resetSyncState(storageManager: appState.storageManager)
+        }
+        appState.storageManager.setProvider(syncedProvider)
 
         do {
             updateProgress(value: 0.40, label: "Vérification de l'arborescence Cloud...")
@@ -1178,9 +1489,8 @@ public struct SplashSetupView: View {
 
             updateProgress(value: 1.0, label: "Environnement prêt • Ouverture de Droopies...")
 
-            // Transition : auto-finish en mode Splashscreen initial, ou fermeture de la modale en mode switcher
+            // Transition immédiate en mode Splashscreen initial, ou fermeture de la modale en mode switcher
             if !isSwitcherMode {
-                try? await Task.sleep(nanoseconds: 350_000_000) // 0.35s pour apprécier la barre à 100%
                 self.onFinish()
             } else {
                 self.onFinish()
@@ -1202,7 +1512,14 @@ public struct SplashSetupView: View {
 
         await appState.loadInitialData { progress, label in
             Task { @MainActor in
-                let mapped = 0.55 + (progress * 0.40) // 55% -> 95%
+                let mapped = 0.55 + (progress * 0.35) // 55% -> 90%
+                self.updateProgress(value: mapped, label: label)
+            }
+        }
+
+        await appState.prewarmScanThumbnails { progress, label in
+            Task { @MainActor in
+                let mapped = 0.90 + (progress * 0.09) // 90% -> 99%
                 self.updateProgress(value: mapped, label: label)
             }
         }

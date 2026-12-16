@@ -36,7 +36,14 @@ public struct CloudFolderPickerSheet: View {
 
     private var currentFolderName: String {
         if currentPath.isEmpty || currentPath == "/" {
-            return "Racine Dropbox"
+            switch provider.providerType {
+            case .googleDrive:
+                return "Droopies (Mon Drive)"
+            case .nextcloud:
+                return "Droopies (Nextcloud)"
+            default:
+                return "Racine \(provider.providerType.displayName)"
+            }
         }
         return URL(fileURLWithPath: currentPath).lastPathComponent
     }
@@ -51,7 +58,16 @@ public struct CloudFolderPickerSheet: View {
 
     /// Découpe le chemin actuel en segments interactifs pour le fil d'Ariane
     private var pathSegments: [(title: String, fullPath: String)] {
-        var segments: [(title: String, fullPath: String)] = [("Dropbox", "")]
+        let rootTitle: String
+        switch provider.providerType {
+        case .googleDrive:
+            rootTitle = "Google Drive › Droopies"
+        case .nextcloud:
+            rootTitle = "Nextcloud › Droopies"
+        default:
+            rootTitle = provider.providerType.displayName
+        }
+        var segments: [(title: String, fullPath: String)] = [(rootTitle, "")]
         let parts = currentPath.split(separator: "/").map(String.init)
         var cumulative = ""
         for part in parts {
@@ -191,7 +207,7 @@ public struct CloudFolderPickerSheet: View {
                             Spacer()
                             ProgressView()
                                 .scaleEffect(1.2)
-                            Text("Chargement de vos dossiers Dropbox...")
+                            Text("Chargement de vos dossiers \(provider.providerType.displayName)...")
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
                             Spacer()
@@ -234,7 +250,9 @@ public struct CloudFolderPickerSheet: View {
                                 Text(searchText.isEmpty ? "Aucun sous-dossier ici" : "Aucun dossier correspondant")
                                     .font(.headline)
                                 Text(searchText.isEmpty
-                                     ? "Vous pouvez créer un nouveau dossier ou sélectionner le dossier actuel ci-dessous."
+                                     ? ((provider.providerType == .googleDrive || provider.providerType == .nextcloud) && (currentPath.isEmpty || currentPath == "/")
+                                        ? "Vos évaluations sont rangées dans le dossier « Droopies » de votre espace \(provider.providerType.displayName). Créez un sous-dossier avec « + » ou sélectionnez la racine Droopies ci-dessous."
+                                        : "Vous pouvez créer un nouveau dossier ou sélectionner le dossier actuel ci-dessous.")
                                      : "Modifiez votre recherche pour trouver votre dossier.")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
@@ -404,8 +422,8 @@ public struct CloudFolderPickerSheet: View {
         defer { isLoading = false }
 
         do {
-            if let dropbox = provider as? DropboxStorageProvider {
-                let items = try await dropbox.listAccountFolders(at: currentPath)
+            if let configurable = provider as? any CloudAccountConfigurableProvider {
+                let items = try await configurable.listAccountFolders(at: currentPath)
                 self.folders = items.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             } else {
                 let items = try await provider.listContents(at: currentPath)
@@ -452,8 +470,8 @@ public struct CloudFolderPickerSheet: View {
 
         Task {
             do {
-                if let dropbox = provider as? DropboxStorageProvider {
-                    try await dropbox.createAccountFolder(at: targetPath)
+                if let configurable = provider as? any CloudAccountConfigurableProvider {
+                    try await configurable.createAccountFolder(at: targetPath)
                 } else {
                     try await provider.createDirectory(at: targetPath)
                 }

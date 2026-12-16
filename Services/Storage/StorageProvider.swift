@@ -70,3 +70,19 @@ public protocol StorageProvider: AnyObject, Sendable {
     // MARK: - Partage (liens publics élèves)
     func createSharedLink(for remotePath: String) async throws -> String
 }
+
+/// Extension du protocole `StorageProvider` pour les fournisseurs Cloud basés sur un dossier racine sélectionnable
+/// (Dropbox, Google Drive, OneDrive, etc.).
+public protocol CloudAccountConfigurableProvider: StorageProvider {
+    var accountScopeIdentifier: String { get }
+    var rootFolderPath: String { get }
+    func setRootFolderPath(_ path: String)
+    func testConnection() async throws -> (name: String, email: String)
+    func folderExists(at absolutePath: String) async throws -> Bool
+    func listAccountFolders(at absolutePath: String) async throws -> [CloudItem]
+    func createAccountFolder(at absolutePath: String) async throws
+}
+
+public extension CloudAccountConfigurableProvider {
+    var accountScopeIdentifier: String { providerType.rawValue }
+}

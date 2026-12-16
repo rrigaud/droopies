@@ -9,7 +9,7 @@
 
 import Foundation
 
-public final class DropboxStorageProvider: StorageProvider, @unchecked Sendable {
+public final class DropboxStorageProvider: CloudAccountConfigurableProvider, @unchecked Sendable {
     public let providerType: AppSettings.StorageProviderType = .dropbox
 
     public private(set) var appKey: String
@@ -21,17 +21,42 @@ public final class DropboxStorageProvider: StorageProvider, @unchecked Sendable 
     public private(set) var accountEmail: String?
 
     private let session = URLSession(configuration: .default)
+    private let refreshCoordinator = TokenRefreshCoordinator()
 
-    private static let kTokenKey = "droopies_dropbox_token"
-    private static let kRefreshTokenKey = "droopies_dropbox_refresh_token"
-    private static let kAppKey = "droopies_dropbox_app_key"
-    private static let kRootPathKey = "droopies_dropbox_root_path"
+    private actor TokenRefreshCoordinator {
+        private var inFlightTask: Task<String, Error>?
+
+        func run(_ operation: @Sendable @escaping () async throws -> String) async throws -> String {
+            if let existing = inFlightTask {
+                return try await existing.value
+            }
+            let task = Task { try await operation() }
+            inFlightTask = task
+            defer { inFlightTask = nil }
+            return try await task.value
+        }
+    }
+
+    public let profileID: UUID?
+
+    public var accountScopeIdentifier: String {
+        "\(providerType.rawValue)::\(profileID?.uuidString ?? "legacy")"
+    }
+
+    private let kTokenKey: String
+    private let kTokenExpiresAtKey: String
+    private let kRefreshTokenKey: String
+    private let kAppKey: String
+    private let kRootPathKey: String
+    private let kAccountNameKey: String
+    private let kAccountEmailKey: String
 
     public var isConnected: Bool {
         (accessToken != nil && !accessToken!.isEmpty) || (!appKey.isEmpty && !refreshToken.isEmpty)
     }
 
     public init(
+        profileID: UUID? = nil,
         appKey: String = "",
         refreshToken: String = "",
         accessToken: String? = nil,
@@ -39,32 +64,54 @@ public final class DropboxStorageProvider: StorageProvider, @unchecked Sendable 
         accountDisplayName: String? = nil,
         accountEmail: String? = nil
     ) {
+        self.profileID = profileID
+        if let profileID {
+            let prefix = "droopies_cloud_profile_\(profileID.uuidString)_"
+            self.kTokenKey = prefix + "token"
+            self.kTokenExpiresAtKey = prefix + "token_expires_at"
+            self.kRefreshTokenKey = prefix + "refresh_token"
+            self.kAppKey = prefix + "app_key"
+            self.kRootPathKey = prefix + "root_path"
+            self.kAccountNameKey = prefix + "account_name"
+            self.kAccountEmailKey = prefix + "account_email"
+        } else {
+            self.kTokenKey = "droopies_dropbox_token"
+            self.kTokenExpiresAtKey = "droopies_dropbox_token_expires_at"
+            self.kRefreshTokenKey = "droopies_dropbox_refresh_token"
+            self.kAppKey = "droopies_dropbox_app_key"
+            self.kRootPathKey = "droopies_dropbox_root_path"
+            self.kAccountNameKey = "droopies_dropbox_account_name"
+            self.kAccountEmailKey = "droopies_dropbox_account_email"
+        }
+
         // Chargement des valeurs persistées si non fournies
-        let savedToken = UserDefaults.standard.string(forKey: Self.kTokenKey)
-        let savedRefresh = UserDefaults.standard.string(forKey: Self.kRefreshTokenKey)
-        let savedAppKey = UserDefaults.standard.string(forKey: Self.kAppKey)
-        let savedRoot = UserDefaults.standard.string(forKey: Self.kRootPathKey) ?? ""
+        let savedToken = UserDefaults.standard.string(forKey: self.kTokenKey)
+        let savedRefresh = UserDefaults.standard.string(forKey: self.kRefreshTokenKey)
+        let savedAppKey = UserDefaults.standard.string(forKey: self.kAppKey)
+        let savedRoot = UserDefaults.standard.string(forKey: self.kRootPathKey) ?? ""
+        let savedName = UserDefaults.standard.string(forKey: self.kAccountNameKey)
+        let savedEmail = UserDefaults.standard.string(forKey: self.kAccountEmailKey)
 
         self.accessToken = accessToken ?? savedToken
         self.refreshToken = refreshToken.isEmpty ? (savedRefresh ?? "") : refreshToken
         self.appKey = appKey.isEmpty ? (savedAppKey ?? "") : appKey
         self.rootFolderPath = rootFolderPath.isEmpty ? savedRoot : rootFolderPath
-        self.accountDisplayName = accountDisplayName
-        self.accountEmail = accountEmail
+        self.accountDisplayName = accountDisplayName ?? savedName
+        self.accountEmail = accountEmail ?? savedEmail
     }
 
     public func configure(appKey: String? = nil, refreshToken: String? = nil, accessToken: String? = nil, rootFolderPath: String? = nil) {
         if let ak = appKey, !ak.isEmpty {
             self.appKey = ak
-            UserDefaults.standard.set(ak, forKey: Self.kAppKey)
+            UserDefaults.standard.set(ak, forKey: kAppKey)
         }
         if let rt = refreshToken, !rt.isEmpty {
             self.refreshToken = rt
-            UserDefaults.standard.set(rt, forKey: Self.kRefreshTokenKey)
+            UserDefaults.standard.set(rt, forKey: kRefreshTokenKey)
         }
         if let at = accessToken {
             self.accessToken = at
-            UserDefaults.standard.set(at, forKey: Self.kTokenKey)
+            UserDefaults.standard.set(at, forKey: kTokenKey)
         }
         if let rfp = rootFolderPath {
             setRootFolderPath(rfp)
@@ -76,9 +123,9 @@ public final class DropboxStorageProvider: StorageProvider, @unchecked Sendable 
         let clean = path.trimmingCharacters(in: .whitespacesAndNewlines)
         self.rootFolderPath = clean
         if clean.isEmpty {
-            UserDefaults.standard.removeObject(forKey: Self.kRootPathKey)
+            UserDefaults.standard.removeObject(forKey: kRootPathKey)
         } else {
-            UserDefaults.standard.set(clean, forKey: Self.kRootPathKey)
+            UserDefaults.standard.set(clean, forKey: kRootPathKey)
         }
     }
 
@@ -92,65 +139,78 @@ public final class DropboxStorageProvider: StorageProvider, @unchecked Sendable 
             self.rootFolderPath = root
         }
 
-        UserDefaults.standard.set(session.accessToken, forKey: Self.kTokenKey)
-        UserDefaults.standard.set(session.refreshToken, forKey: Self.kRefreshTokenKey)
-        UserDefaults.standard.set(session.appKey, forKey: Self.kAppKey)
+        UserDefaults.standard.set(session.accessToken, forKey: kTokenKey)
+        UserDefaults.standard.set(session.refreshToken, forKey: kRefreshTokenKey)
+        UserDefaults.standard.set(session.appKey, forKey: kAppKey)
+        UserDefaults.standard.set(session.displayName, forKey: kAccountNameKey)
+        UserDefaults.standard.set(session.email, forKey: kAccountEmailKey)
         if let root = rootFolderPath, !root.isEmpty {
-            UserDefaults.standard.set(root, forKey: Self.kRootPathKey)
+            UserDefaults.standard.set(root, forKey: kRootPathKey)
         }
     }
 
     public func disconnect() async throws {
-        self.appKey = ""
         self.refreshToken = ""
         self.accessToken = nil
         self.accountDisplayName = nil
         self.accountEmail = nil
 
-        UserDefaults.standard.removeObject(forKey: Self.kTokenKey)
-        UserDefaults.standard.removeObject(forKey: Self.kRefreshTokenKey)
-        UserDefaults.standard.removeObject(forKey: Self.kAppKey)
+        UserDefaults.standard.removeObject(forKey: kTokenKey)
+        UserDefaults.standard.removeObject(forKey: kTokenExpiresAtKey)
+        UserDefaults.standard.removeObject(forKey: kRefreshTokenKey)
+        UserDefaults.standard.removeObject(forKey: kAccountNameKey)
+        UserDefaults.standard.removeObject(forKey: kAccountEmailKey)
     }
 
     // MARK: - Gestion de l'Access Token avec Rafraîchissement Automatique OAuth 2.0
 
-    /// Rafraîchit le jeton d'accès via le Refresh Token OAuth 2.0
+    /// Rafraîchit le jeton d'accès via le Refresh Token OAuth 2.0 (coalescé si plusieurs requêtes parallèles)
     @discardableResult
     public func refreshAccessToken() async throws -> String {
-        let key = appKey.isEmpty ? DropboxOAuthManager.defaultAppKey : appKey
-        guard !key.isEmpty && !refreshToken.isEmpty else {
-            throw StorageError.notConnected
+        try await refreshCoordinator.run { [self] in
+            let key = appKey.isEmpty ? DropboxOAuthManager.defaultAppKey : appKey
+            guard !key.isEmpty && !refreshToken.isEmpty else {
+                throw StorageError.notConnected
+            }
+
+            var request = URLRequest(url: URL(string: "https://api.dropboxapi.com/oauth2/token")!)
+            request.httpMethod = "POST"
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+
+            let params = [
+                "grant_type": "refresh_token",
+                "refresh_token": refreshToken,
+                "client_id": key
+            ]
+            request.httpBody = params.map { "\($0.key)=\($0.value)" }.joined(separator: "&").data(using: .utf8)
+
+            let (data, response) = try await session.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
+                throw StorageError.unauthorized
+            }
+
+            struct TokenResponse: Decodable {
+                let access_token: String
+                let expires_in: TimeInterval?
+            }
+
+            let decoded = try JSONDecoder().decode(TokenResponse.self, from: data)
+            self.accessToken = decoded.access_token
+            UserDefaults.standard.set(decoded.access_token, forKey: kTokenKey)
+            if let expiresIn = decoded.expires_in {
+                UserDefaults.standard.set(Date().timeIntervalSince1970 + expiresIn, forKey: kTokenExpiresAtKey)
+            }
+            return decoded.access_token
         }
-
-        var request = URLRequest(url: URL(string: "https://api.dropboxapi.com/oauth2/token")!)
-        request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-
-        let params = [
-            "grant_type": "refresh_token",
-            "refresh_token": refreshToken,
-            "client_id": key
-        ]
-        request.httpBody = params.map { "\($0.key)=\($0.value)" }.joined(separator: "&").data(using: .utf8)
-
-        let (data, response) = try await session.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
-            throw StorageError.unauthorized
-        }
-
-        struct TokenResponse: Decodable {
-            let access_token: String
-        }
-
-        let decoded = try JSONDecoder().decode(TokenResponse.self, from: data)
-        self.accessToken = decoded.access_token
-        UserDefaults.standard.set(decoded.access_token, forKey: Self.kTokenKey)
-        return decoded.access_token
     }
 
     private func getValidAccessToken(forceRefresh: Bool = false) async throws -> String {
         if !forceRefresh, let token = accessToken, !token.isEmpty {
-            return token
+            let expiresAt = UserDefaults.standard.double(forKey: kTokenExpiresAtKey)
+            // Si la date d'expiration est connue et dépassée (marge de 60 s), rafraîchir avant l'appel pour éviter un 401 inutile
+            if expiresAt == 0 || Date().timeIntervalSince1970 < (expiresAt - 60) || refreshToken.isEmpty {
+                return token
+            }
         }
         return try await refreshAccessToken()
     }
@@ -335,6 +395,8 @@ public final class DropboxStorageProvider: StorageProvider, @unchecked Sendable 
                 let path_lower: String?
                 let path_display: String?
                 let size: Int64?
+                let server_modified: String?
+                let client_modified: String?
 
                 enum CodingKeys: String, CodingKey {
                     case tag = ".tag"
@@ -342,45 +404,259 @@ public final class DropboxStorageProvider: StorageProvider, @unchecked Sendable 
                     case path_lower
                     case path_display
                     case size
+                    case server_modified
+                    case client_modified
                 }
             }
             let entries: [Entry]
+            let cursor: String?
+            let has_more: Bool?
         }
 
-        let decoded = try JSONDecoder().decode(ListFolderResponse.self, from: data)
-        return decoded.entries.map { entry in
+        let isoWithFractional = ISO8601DateFormatter()
+        isoWithFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let isoStandard = ISO8601DateFormatter()
+        isoStandard.formatOptions = [.withInternetDateTime]
+
+        let firstDecoded = try JSONDecoder().decode(ListFolderResponse.self, from: data)
+        var allEntries = firstDecoded.entries
+        var cursor = firstDecoded.cursor
+        var hasMore = firstDecoded.has_more ?? false
+
+        while hasMore, let nextCursor = cursor {
+            let contPayload = try JSONSerialization.data(withJSONObject: ["cursor": nextCursor])
+            let (contData, contHttp) = try await sendAuthorizedRequest { token in
+                var request = URLRequest(url: URL(string: "https://api.dropboxapi.com/2/files/list_folder/continue")!)
+                request.httpMethod = "POST"
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = contPayload
+                return request
+            }
+            guard (200...299).contains(contHttp.statusCode) else { break }
+            let contDecoded = try JSONDecoder().decode(ListFolderResponse.self, from: contData)
+            allEntries.append(contentsOf: contDecoded.entries)
+            cursor = contDecoded.cursor
+            hasMore = contDecoded.has_more ?? false
+        }
+
+        return allEntries.map { entry in
             let itemPath = entry.path_display ?? entry.path_lower ?? "/\(entry.name)"
+            let dateStr = entry.server_modified ?? entry.client_modified
+            let parsedDate = dateStr.flatMap { isoWithFractional.date(from: $0) ?? isoStandard.date(from: $0) }
             return CloudItem(
                 name: entry.name,
                 path: itemPath,
                 isDirectory: entry.tag == "folder",
-                size: entry.size
+                size: entry.size,
+                modifiedAt: parsedDate
             )
         }
     }
 
+    // MARK: - Synchronisation Delta Récursive (`list_folder` + `list_folder/continue`)
+
+    public enum DropboxDeltaError: Error {
+        case cursorReset
+    }
+
+    public struct DropboxDeltaEntry: Sendable {
+        public enum Kind: String, Sendable {
+            case file
+            case folder
+            case deleted
+        }
+        public let kind: Kind
+        public let name: String
+        public let relativePath: String
+        public let rev: String?
+        public let contentHash: String?
+        public let size: Int64?
+        public let modifiedAt: Date?
+    }
+
+    public struct DropboxDeltaResult: Sendable {
+        public let entries: [DropboxDeltaEntry]
+        public let cursor: String
+    }
+
+    /// Convertit un chemin complet Dropbox (`/DossierSource/Evaluations/...`) en chemin relatif propre (`Evaluations/...`).
+    private func toRelativePath(_ fullPath: String) -> String? {
+        let cleanFull = fullPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let root = rootFolderPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if root.isEmpty {
+            return cleanFull
+        }
+        let fullLower = cleanFull.lowercased()
+        let rootLower = root.lowercased()
+        if fullLower == rootLower {
+            return ""
+        }
+        if fullLower.hasPrefix("\(rootLower)/") {
+            return String(cleanFull.dropFirst(root.count + 1))
+        }
+        return nil
+    }
+
+    /// Récupère l'arborescence complète du dossier source et un curseur initial en un minimum d'appels.
+    public func fetchRecursiveSnapshot() async throws -> DropboxDeltaResult {
+        let reqPath = normalizeRemotePath("")
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "path": reqPath,
+            "recursive": true,
+            "include_deleted": false
+        ])
+
+        let (data, http) = try await sendAuthorizedRequest { token in
+            var request = URLRequest(url: URL(string: "https://api.dropboxapi.com/2/files/list_folder")!)
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = payload
+            return request
+        }
+
+        guard (200...299).contains(http.statusCode) else {
+            let errText = String(data: data, encoding: .utf8) ?? "Erreur HTTP \(http.statusCode)"
+            throw StorageError.serverError(statusCode: http.statusCode, message: errText)
+        }
+
+        return try await collectDeltaPages(initialData: data)
+    }
+
+    /// Interroge uniquement les modifications depuis `cursor` (`list_folder/continue`).
+    /// Lève `DropboxDeltaError.cursorReset` si Dropbox demande une réinitialisation (HTTP 409 `reset`).
+    public func fetchDelta(cursor: String) async throws -> DropboxDeltaResult {
+        let payload = try JSONSerialization.data(withJSONObject: ["cursor": cursor])
+
+        let (data, http) = try await sendAuthorizedRequest { token in
+            var request = URLRequest(url: URL(string: "https://api.dropboxapi.com/2/files/list_folder/continue")!)
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = payload
+            return request
+        }
+
+        if http.statusCode == 409 {
+            let bodyStr = String(data: data, encoding: .utf8) ?? ""
+            if bodyStr.contains("reset") {
+                throw DropboxDeltaError.cursorReset
+            }
+        }
+
+        guard (200...299).contains(http.statusCode) else {
+            let errText = String(data: data, encoding: .utf8) ?? "Erreur HTTP \(http.statusCode)"
+            throw StorageError.serverError(statusCode: http.statusCode, message: errText)
+        }
+
+        return try await collectDeltaPages(initialData: data)
+    }
+
+    private func collectDeltaPages(initialData: Data) async throws -> DropboxDeltaResult {
+        struct DeltaResponse: Decodable {
+            struct Entry: Decodable {
+                let tag: String
+                let name: String
+                let path_lower: String?
+                let path_display: String?
+                let rev: String?
+                let content_hash: String?
+                let size: Int64?
+                let server_modified: String?
+                let client_modified: String?
+
+                enum CodingKeys: String, CodingKey {
+                    case tag = ".tag"
+                    case name
+                    case path_lower
+                    case path_display
+                    case rev
+                    case content_hash
+                    case size
+                    case server_modified
+                    case client_modified
+                }
+            }
+            let entries: [Entry]
+            let cursor: String
+            let has_more: Bool
+        }
+
+        let isoWithFractional = ISO8601DateFormatter()
+        isoWithFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let isoStandard = ISO8601DateFormatter()
+        isoStandard.formatOptions = [.withInternetDateTime]
+
+        var rawEntries: [DeltaResponse.Entry] = []
+        var page = try JSONDecoder().decode(DeltaResponse.self, from: initialData)
+        rawEntries.append(contentsOf: page.entries)
+
+        while page.has_more {
+            let contPayload = try JSONSerialization.data(withJSONObject: ["cursor": page.cursor])
+            let (contData, contHttp) = try await sendAuthorizedRequest { token in
+                var request = URLRequest(url: URL(string: "https://api.dropboxapi.com/2/files/list_folder/continue")!)
+                request.httpMethod = "POST"
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = contPayload
+                return request
+            }
+            if contHttp.statusCode == 409 {
+                let bodyStr = String(data: contData, encoding: .utf8) ?? ""
+                if bodyStr.contains("reset") {
+                    throw DropboxDeltaError.cursorReset
+                }
+            }
+            guard (200...299).contains(contHttp.statusCode) else {
+                let errText = String(data: contData, encoding: .utf8) ?? "Erreur HTTP \(contHttp.statusCode)"
+                throw StorageError.serverError(statusCode: contHttp.statusCode, message: errText)
+            }
+            page = try JSONDecoder().decode(DeltaResponse.self, from: contData)
+            rawEntries.append(contentsOf: page.entries)
+        }
+
+        let mapped: [DropboxDeltaEntry] = rawEntries.compactMap { entry in
+            guard let kind = DropboxDeltaEntry.Kind(rawValue: entry.tag) else { return nil }
+            let rawPath = entry.path_display ?? entry.path_lower ?? "/\(entry.name)"
+            guard let relPath = toRelativePath(rawPath), !relPath.isEmpty else { return nil }
+            let dateStr = entry.server_modified ?? entry.client_modified
+            let parsedDate = dateStr.flatMap { isoWithFractional.date(from: $0) ?? isoStandard.date(from: $0) }
+            return DropboxDeltaEntry(
+                kind: kind,
+                name: entry.name,
+                relativePath: relPath,
+                rev: entry.rev,
+                contentHash: entry.content_hash,
+                size: entry.size,
+                modifiedAt: parsedDate
+            )
+        }
+
+        return DropboxDeltaResult(entries: mapped, cursor: page.cursor)
+    }
+
     /// Liste les dossiers à la racine ou dans un sous-dossier absolu du compte Dropbox (utilisé pour le sélecteur de dossier racine).
     public func listAccountFolders(at absolutePath: String = "") async throws -> [CloudItem] {
-        let token = try await getValidAccessToken()
         let clean = absolutePath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let reqPath = clean.isEmpty ? "" : "/\(clean)"
-
-        var request = URLRequest(url: URL(string: "https://api.dropboxapi.com/2/files/list_folder")!)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let body: [String: Any] = [
             "path": reqPath,
             "recursive": false,
             "include_mounted_folders": true,
             "limit": 2000
         ]
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let payload = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await session.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw StorageError.unknown("Réponse invalide du serveur Dropbox")
+        let (data, httpResponse) = try await sendAuthorizedRequest { token in
+            var request = URLRequest(url: URL(string: "https://api.dropboxapi.com/2/files/list_folder")!)
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = payload
+            return request
         }
+
         guard (200...299).contains(httpResponse.statusCode) else {
             let errorText = String(data: data, encoding: .utf8) ?? "Erreur HTTP \(httpResponse.statusCode)"
             throw StorageError.serverError(statusCode: httpResponse.statusCode, message: errorText)
@@ -417,7 +693,6 @@ public final class DropboxStorageProvider: StorageProvider, @unchecked Sendable 
 
     /// Crée un dossier absolu à la racine ou dans l'arborescence du compte Dropbox
     public func createAccountFolder(at absolutePath: String) async throws {
-        let token = try await getValidAccessToken()
         let clean = absolutePath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard !clean.isEmpty else { return }
 
@@ -425,21 +700,21 @@ public final class DropboxStorageProvider: StorageProvider, @unchecked Sendable 
         var cumulative = ""
         for part in parts {
             cumulative += "/\(part)"
-            var request = URLRequest(url: URL(string: "https://api.dropboxapi.com/2/files/create_folder_v2")!)
-            request.httpMethod = "POST"
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: ["path": cumulative, "autorename": false])
-
-            let (data, response) = try await session.data(for: request)
-            if let http = response as? HTTPURLResponse {
-                if (200...299).contains(http.statusCode) {
+            let payload = try JSONSerialization.data(withJSONObject: ["path": cumulative, "autorename": false])
+            let (data, http) = try await sendAuthorizedRequest { token in
+                var request = URLRequest(url: URL(string: "https://api.dropboxapi.com/2/files/create_folder_v2")!)
+                request.httpMethod = "POST"
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = payload
+                return request
+            }
+            if (200...299).contains(http.statusCode) {
+                continue
+            } else if http.statusCode == 409 {
+                let bodyStr = String(data: data, encoding: .utf8) ?? ""
+                if bodyStr.contains("conflict") {
                     continue
-                } else if http.statusCode == 409 {
-                    let bodyStr = String(data: data, encoding: .utf8) ?? ""
-                    if bodyStr.contains("conflict") {
-                        continue
-                    }
                 }
             }
         }
@@ -493,10 +768,100 @@ public final class DropboxStorageProvider: StorageProvider, @unchecked Sendable 
     }
 
     public func uploadFile(localURL: URL, remotePath: String, progress: ((Double) -> Void)?) async throws -> CloudFileMetadata {
-        let data = try Data(contentsOf: localURL)
-        try await writeData(data, to: remotePath)
+        let normalizedPath = normalizeRemotePath(remotePath)
+        let apiArg: [String: Any] = [
+            "path": normalizedPath,
+            "mode": "overwrite",
+            "autorename": false,
+            "mute": true
+        ]
+        let apiArgData = try JSONSerialization.data(withJSONObject: apiArg)
+        let argString = String(data: apiArgData, encoding: .utf8) ?? "{}"
+
+        let attrs = try? FileManager.default.attributesOfItem(atPath: localURL.path)
+        let fileSize = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+
+        let delegate = UploadProgressDelegate(onProgress: progress)
+
+        func buildUploadRequest(token: String) -> URLRequest {
+            var request = URLRequest(url: URL(string: "https://content.dropboxapi.com/2/files/upload")!)
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            request.setValue(argString, forHTTPHeaderField: "Dropbox-API-Arg")
+            return request
+        }
+
+        var token = try await getValidAccessToken()
+        var (respData, response) = try await session.upload(for: buildUploadRequest(token: token), fromFile: localURL, delegate: delegate)
+        guard var http = response as? HTTPURLResponse else {
+            throw StorageError.unknown("Réponse réseau invalide de Dropbox")
+        }
+
+        if http.statusCode == 401 {
+            token = try await refreshAccessToken()
+            delegate.reset()
+            (respData, response) = try await session.upload(for: buildUploadRequest(token: token), fromFile: localURL, delegate: delegate)
+            guard let retryHttp = response as? HTTPURLResponse else {
+                throw StorageError.unknown("Réponse réseau invalide de Dropbox lors du retry")
+            }
+            if retryHttp.statusCode == 401 {
+                throw StorageError.unauthorized
+            }
+            http = retryHttp
+        }
+
+        guard (200...299).contains(http.statusCode) else {
+            let errorText = String(data: respData, encoding: .utf8) ?? "Erreur HTTP \(http.statusCode)"
+            throw StorageError.serverError(statusCode: http.statusCode, message: "Échec d'upload Dropbox : \(errorText)")
+        }
+
         progress?(1.0)
-        return CloudFileMetadata(path: remotePath, name: localURL.lastPathComponent, size: Int64(data.count))
+        return CloudFileMetadata(path: remotePath, name: localURL.lastPathComponent, size: fileSize)
+    }
+
+    /// Délégué natif URLSession pour le suivi réel octet par octet sans scrutation ni appel réseau supplémentaire
+    private final class UploadProgressDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        private let onProgress: ((Double) -> Void)?
+        private let lock = NSLock()
+        private var lastReported: Double = -1.0
+        private var lastReportTime: TimeInterval = 0
+
+        init(onProgress: ((Double) -> Void)?) {
+            self.onProgress = onProgress
+        }
+
+        func reset() {
+            lock.lock()
+            lastReported = -1.0
+            lastReportTime = 0
+            lock.unlock()
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            didSendBodyData bytesSent: Int64,
+            totalBytesSent: Int64,
+            totalBytesExpectedToSend: Int64
+        ) {
+            guard let onProgress, totalBytesExpectedToSend > 0 else { return }
+            let rawRatio = Double(totalBytesSent) / Double(totalBytesExpectedToSend)
+            let cappedRatio = min(max(rawRatio, 0.0), 0.99)
+            let now = CFAbsoluteTimeGetCurrent()
+
+            lock.lock()
+            let shouldEmit = (cappedRatio - lastReported >= 0.02) || (now - lastReportTime >= 0.08)
+            if shouldEmit {
+                lastReported = cappedRatio
+                lastReportTime = now
+            }
+            lock.unlock()
+
+            if shouldEmit {
+                onProgress(cappedRatio)
+            }
+        }
     }
 
     public func downloadFile(remotePath: String, to localURL: URL) async throws {
@@ -630,6 +995,8 @@ public final class DropboxStorageProvider: StorageProvider, @unchecked Sendable 
         if let info = try? JSONDecoder().decode(AccountInfo.self, from: data) {
             self.accountDisplayName = info.name.display_name
             self.accountEmail = info.email
+            UserDefaults.standard.set(info.name.display_name, forKey: kAccountNameKey)
+            UserDefaults.standard.set(info.email, forKey: kAccountEmailKey)
         }
     }
 

@@ -12,16 +12,7 @@ import SwiftUI
 @main
 struct DroopiesApp: App {
     @State private var appState = AppState()
-    @State private var isSetupCompleted: Bool = CommandLine.arguments.contains(where: {
-        $0.hasPrefix("-test")
-            && $0 != "-testOfflineFirstLaunch"
-            && $0 != "-testSplash"
-            && $0 != "-testStepper"
-            && $0 != "-testStep1Selected"
-            && $0 != "-testStep2"
-            && $0 != "-testStep2Connected"
-            && $0 != "-testStep3"
-    })
+    @State private var isSetupCompleted: Bool = false
 
     private var activeLocale: Locale {
         appState.settings.language.locale ?? Locale.autoupdatingCurrent
@@ -41,6 +32,9 @@ struct DroopiesApp: App {
                 }
             }
             .environment(\.locale, activeLocale)
+            .onOpenURL { url in
+                appState.enqueueIncomingPDFURL(url)
+            }
             #if os(macOS)
             .frame(minWidth: 950, minHeight: 650)
             .onAppear {

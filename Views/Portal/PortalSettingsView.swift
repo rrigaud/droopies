@@ -807,9 +807,7 @@ public struct PortalSettingsView: View {
                     isCloudPickerPresented = true
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: providerType.iconName)
-                            .font(.body)
-                            .foregroundColor(providerType == .dropbox ? .blue : (providerType == .googleDrive ? .green : .purple))
+                        CloudBrandIconView(type: providerType, size: 20, isSelected: false)
                             .frame(width: 24)
 
                         VStack(alignment: .leading, spacing: 1) {

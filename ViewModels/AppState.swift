@@ -10,6 +10,7 @@
 import Foundation
 import Observation
 import PDFKit
+import PencilKit
 
 public enum PortalSyncStatus: Equatable {
     case checking
@@ -40,6 +41,7 @@ public final class AppState: @unchecked Sendable {
     // MARK: - Déclencheurs de Modales Globales
     public var showAddStudentSheet: Bool = false
     public var showCSVImportSheet: Bool = false
+    public var showCloudCopyWizard: Bool = false
     public var showPDFImporter: Bool = false
 
     // MARK: - Génération du Portail Web
@@ -51,6 +53,11 @@ public final class AppState: @unchecked Sendable {
     // MARK: - Atelier de Correction Multi-Onglets (Sans Modale)
     public var openCorrectionScans: [StorageManager.ScanItem] = [] {
         didSet {
+            let deduped = Self.deduplicatedOpenScans(openCorrectionScans)
+            if deduped.count != openCorrectionScans.count {
+                openCorrectionScans = deduped
+                return
+            }
             if openCorrectionScans.isEmpty {
                 lastActiveCorrectionScan = nil
             }
@@ -67,11 +74,68 @@ public final class AppState: @unchecked Sendable {
         }
     }
 
+    private static func deduplicatedOpenScans(_ scans: [StorageManager.ScanItem]) -> [StorageManager.ScanItem] {
+        var seen = Set<String>()
+        var result: [StorageManager.ScanItem] = []
+        result.reserveCapacity(scans.count)
+        for scan in scans {
+            if seen.insert(scan.canonicalDocumentKey).inserted {
+                result.append(scan)
+            }
+        }
+        return result
+    }
+
+    public func existingOpenCorrectionScan(matching scan: StorageManager.ScanItem) -> StorageManager.ScanItem? {
+        openCorrectionScans.first { $0.isSameDocument(as: scan) }
+    }
+
+    @MainActor
+    public func closeCorrectionTab(_ scan: StorageManager.ScanItem) {
+        guard let idx = openCorrectionScans.firstIndex(where: { $0.isSameDocument(as: scan) }) else { return }
+        let wasActive = activeCorrectionScan?.isSameDocument(as: scan) == true
+        openCorrectionScans.remove(at: idx)
+
+        if wasActive {
+            if !openCorrectionScans.isEmpty {
+                let nextIndex = min(idx, openCorrectionScans.count - 1)
+                activeCorrectionScan = openCorrectionScans[nextIndex]
+            } else {
+                activeCorrectionScan = nil
+            }
+        } else if let last = lastActiveCorrectionScan, last.isSameDocument(as: scan) {
+            lastActiveCorrectionScan = activeCorrectionScan ?? openCorrectionScans.last
+        }
+    }
+
+    @MainActor
+    public func closeAllCorrectionTabs() {
+        openCorrectionScans.removeAll()
+        activeCorrectionScan = nil
+    }
+
     // MARK: - Paquets d'Évaluations Disponibles (Mosaïque)
     public var availableScans: [StorageManager.ScanItem] = []
     public var lastScansCloudCheck: Date? = nil
     public var isCheckingScansCloud: Bool = false
+    public var scansRevision: UUID = UUID()
+    public var lastChangedScanNames: Set<String> = []
     public var targetScanForDistribution: StorageManager.ScanItem? = nil
+
+    // MARK: - Réception de PDF externes (.onOpenURL / Glisser-Déposer)
+    public var pendingIncomingPDFURLs: [URL] = []
+    public var lastImportToastMessage: String? = nil
+    public var importToastRevision: UUID = UUID()
+
+    // MARK: - Transition & Chargement d'Espace Cloud (Overlay plein écran)
+    public var isTransitioningCloudSpace: Bool = false
+    public var cloudTransitionProviderType: AppSettings.StorageProviderType = .dropbox
+    public var cloudTransitionTitle: String = ""
+    public var cloudTransitionSubtitle: String = ""
+    public var cloudTransitionProgress: Double = 0.0
+    public var cloudTransitionStepLabel: String = ""
+    public var cloudTransitionToastMessage: String? = nil
+    public var cloudTransitionToastRevision: UUID = UUID()
 
     // MARK: - Métadonnées de Progression et Reprise d'Évaluation (Configuration/evaluations.json)
     public var evaluationsMetadata: [String: EvaluationMetadata] = [:]
@@ -136,12 +200,57 @@ public final class AppState: @unchecked Sendable {
         }
     }
 
+    /// Supprime définitivement un scan distribué de `Evaluations/A corriger` (local + cloud),
+    /// retire son entrée de `Configuration/evaluations.json` et purge les caches associés.
+    @MainActor
+    public func removeDistributedScan(relativePath: String) async {
+        let fileName = URL(fileURLWithPath: relativePath).lastPathComponent
+        let candidates = Set([
+            relativePath,
+            "Evaluations/A corriger/\(fileName)"
+        ])
+
+        for candidatePath in candidates {
+            try? await storageManager.localCacheProvider.deleteItem(at: candidatePath)
+            PDFThumbnailMemoryCache.shared.removeCache(for: storageManager.localURL(for: candidatePath))
+
+            if isOnline && !(storageManager.activeProvider is LocalStorageProvider) {
+                try? await storageManager.activeProvider.deleteItem(at: candidatePath)
+            }
+        }
+
+        // Purge immédiate du fichier sidecar d'annotations et des métadonnées associées
+        await storageManager.deleteAnnotationSidecar(for: fileName)
+        metadataSaveTask?.cancel()
+        evaluationsMetadata.removeValue(forKey: fileName)
+        try? await storageManager.saveEvaluationsMetadata(evaluationsMetadata)
+
+        let canonicalKey = fileName.precomposedStringWithCanonicalMapping.lowercased()
+
+        // Mise à jour de la mosaïque et des onglets de correction ouverts
+        availableScans.removeAll { scan in
+            candidates.contains(scan.path) || scan.canonicalDocumentKey == canonicalKey
+        }
+        openCorrectionScans.removeAll { scan in
+            candidates.contains(scan.path) || scan.canonicalDocumentKey == canonicalKey
+        }
+        if let active = activeCorrectionScan,
+           candidates.contains(active.path) || active.canonicalDocumentKey == canonicalKey {
+            activeCorrectionScan = nil
+        }
+        if let last = lastActiveCorrectionScan,
+           candidates.contains(last.path) || last.canonicalDocumentKey == canonicalKey {
+            lastActiveCorrectionScan = openCorrectionScans.last
+        }
+    }
+
     /// Nettoie les métadonnées orphelines dont le fichier n'existe plus
-    public func cleanOrphanMetadata(existingRawFileNames: Set<String>) {
-        guard !existingRawFileNames.isEmpty else { return }
+    public func cleanOrphanMetadata(existingRawFileNames: Set<String>, forceWhenEmpty: Bool = false) {
+        guard forceWhenEmpty || !existingRawFileNames.isEmpty else { return }
         let initialCount = evaluationsMetadata.count
         evaluationsMetadata = evaluationsMetadata.filter { existingRawFileNames.contains($0.key) }
         if evaluationsMetadata.count != initialCount {
+            metadataSaveTask?.cancel()
             Task {
                 try? await storageManager.saveEvaluationsMetadata(evaluationsMetadata)
             }
@@ -153,7 +262,10 @@ public final class AppState: @unchecked Sendable {
         // 1. Lecture instantanée en cache local (0 ms de latence)
         let localList = (try? await storageManager.listLocalScans()) ?? storageManager.listLocalScansSync()
         self.availableScans = localList
-        self.cleanOrphanMetadata(existingRawFileNames: Set(localList.map { $0.rawFileName }))
+        self.cleanOrphanMetadata(
+            existingRawFileNames: Set(localList.map { $0.rawFileName }),
+            forceWhenEmpty: !isOnline || (storageManager.activeProvider is LocalStorageProvider)
+        )
 
         // Analyse asynchrone des annotations externes (PDF Expert, Aperçu, etc.)
         self.detectExternalPDFAnnotations()
@@ -173,23 +285,133 @@ public final class AppState: @unchecked Sendable {
         defer { self.isCheckingScansCloud = false }
 
         let sm = self.storageManager
-        await OfflineSyncEngine.shared.performSync(storageManager: sm, isOnline: true)
+        let protectedNames: Set<String> = activeCorrectionScan.map { [$0.rawFileName] } ?? []
+        let syncResult = await OfflineSyncEngine.shared.performSync(
+            storageManager: sm,
+            isOnline: true,
+            protectedScanNames: protectedNames
+        )
         self.lastScansCloudCheck = Date()
+
+        if syncResult.didUpdateConfig {
+            if let sets = storageManager.loadLocalSettingsSync() {
+                self.settings = sets
+            }
+            if let studs = storageManager.loadLocalStudentsSync() {
+                self.students = studs
+                if selectedClassId == nil, let first = classes.first {
+                    self.selectedClassId = first.id
+                }
+            }
+        }
+
+        self.evaluationsMetadata = storageManager.loadLocalEvaluationsMetadataSync()
 
         let freshList = (try? await storageManager.listLocalScans()) ?? localList
         self.availableScans = freshList
-        self.cleanOrphanMetadata(existingRawFileNames: Set(freshList.map { $0.rawFileName }))
+        self.cleanOrphanMetadata(existingRawFileNames: Set(freshList.map { $0.rawFileName }), forceWhenEmpty: true)
+
+        if !syncResult.changedScanNames.isEmpty {
+            for scanName in syncResult.changedScanNames {
+                let url = storageManager.localURL(for: "Evaluations/A corriger/\(scanName)")
+                PDFThumbnailMemoryCache.shared.removeCache(for: url)
+            }
+            self.lastChangedScanNames = syncResult.changedScanNames
+            self.scansRevision = UUID()
+        }
 
         // Ré-analyse après synchronisation cloud si de nouveaux fichiers ont été téléchargés
         self.detectExternalPDFAnnotations()
+    }
+
+    // MARK: - Importation Unifiée de PDF (Sélecteur, .onOpenURL, Glisser-Déposer)
+
+    /// Met en file d'attente un PDF reçu depuis l'extérieur (Partager, Ouvrir avec, Dock).
+    /// Copie immédiatement le fichier en zone temporaire tant que l'accès security-scoped est actif.
+    @MainActor
+    public func enqueueIncomingPDFURL(_ url: URL) {
+        guard url.isFileURL, url.pathExtension.lowercased() == "pdf" else { return }
+
+        let gotAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if gotAccess { url.stopAccessingSecurityScopedResource() }
+        }
+
+        let fm = FileManager.default
+        let safeName = url.lastPathComponent.isEmpty ? "Copie.pdf" : url.lastPathComponent
+        let tempCopyURL = fm.temporaryDirectory.appendingPathComponent("DroopiesIncoming_\(UUID().uuidString)_\(safeName)")
+
+        do {
+            if fm.fileExists(atPath: tempCopyURL.path) {
+                try fm.removeItem(at: tempCopyURL)
+            }
+            try fm.copyItem(at: url, to: tempCopyURL)
+            pendingIncomingPDFURLs.append(tempCopyURL)
+
+            // Nettoyer Documents/Inbox si iPadOS/iOS y a déposé une copie
+            if url.path.contains("/Documents/Inbox/") {
+                try? fm.removeItem(at: url)
+            }
+        } catch {
+            print("[AppState] Erreur copie PDF entrant (\(safeName)) : \(error.localizedDescription)")
+        }
+    }
+
+    /// Importe une liste de PDF dans `Evaluations/A corriger` (local + Cloud) et rafraîchit la mosaïque.
+    @MainActor
+    @discardableResult
+    public func importPDFs(from urls: [URL], cleanupTempFiles: Bool = false) async -> Int {
+        var importedCount = 0
+        var importedNames = Set<String>()
+
+        for url in urls {
+            let gotAccess = url.startAccessingSecurityScopedResource()
+            defer {
+                if gotAccess { url.stopAccessingSecurityScopedResource() }
+                if cleanupTempFiles {
+                    try? FileManager.default.removeItem(at: url)
+                }
+            }
+
+            if let data = try? Data(contentsOf: url), !data.isEmpty {
+                let filename = url.lastPathComponent.hasSuffix(".pdf") ? url.lastPathComponent : "\(url.lastPathComponent).pdf"
+                let targetPath = "Evaluations/A corriger/\(filename)"
+                try? await storageManager.localCacheProvider.writeData(data, to: targetPath)
+                if isOnline && !(storageManager.activeProvider is LocalStorageProvider) {
+                    try? await storageManager.activeProvider.writeData(data, to: targetPath)
+                }
+                PDFThumbnailMemoryCache.shared.removeCache(for: storageManager.localURL(for: targetPath))
+                importedNames.insert(filename)
+                importedCount += 1
+            }
+        }
+
+        if importedCount > 0 {
+            await refreshScans(forceCloud: isOnline)
+            self.lastChangedScanNames = importedNames
+            self.scansRevision = UUID()
+            self.lastImportToastMessage = "\(importedCount) \(importedCount > 1 ? "fichiers importés" : "fichier importé") avec succès"
+            self.importToastRevision = UUID()
+        }
+
+        return importedCount
+    }
+
+    /// Traite tous les PDF externes en attente une fois l'interface prête.
+    @MainActor
+    public func processPendingIncomingPDFsIfNeeded() async {
+        guard !pendingIncomingPDFURLs.isEmpty else { return }
+        let urlsToImport = pendingIncomingPDFURLs
+        pendingIncomingPDFURLs.removeAll()
+        await importPDFs(from: urlsToImport, cleanupTempFiles: true)
     }
 
     // MARK: - Détection Automatique des Annotations Externes (PDF Expert, Aperçu, etc.)
 
     private var annotationDetectionTask: Task<Void, Never>? = nil
 
-    /// Analyse en tâche de fond les fichiers PDF locaux pour détecter les annotations externes (ex: PDF Expert)
-    /// et synchroniser la progression / achèvement automatiquement, sans bloquer l'interface.
+    /// Analyse en tâche de fond les fichiers PDF locaux et leurs sidecars Droopies pour détecter
+    /// les annotations (externes ou sidecar) et synchroniser la progression / achèvement automatiquement.
     public func detectExternalPDFAnnotations() {
         annotationDetectionTask?.cancel()
         let scans = self.availableScans
@@ -205,42 +427,74 @@ public final class AppState: @unchecked Sendable {
                 let fileURL = sm.localURL(for: scan.path)
                 guard FileManager.default.fileExists(atPath: fileURL.path) else { continue }
 
-                // Vérifier la date de modification du fichier PDF sur le disque
                 guard let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
                       let fileModDate = attrs[.modificationDate] as? Date else { continue }
 
-                var meta = currentMetadata[scan.rawFileName] ?? EvaluationMetadata()
+                let sidecarURL = sm.localURL(for: StorageManager.annotationsRelativePath(for: scan.rawFileName))
+                let sidecarAttrs = try? FileManager.default.attributesOfItem(atPath: sidecarURL.path)
+                let sidecarModDate = sidecarAttrs?[.modificationDate] as? Date
+                let latestDiskDate = max(fileModDate, sidecarModDate ?? .distantPast)
 
-                // Si le fichier n'a pas été modifié depuis notre dernière analyse/sauvegarde
-                // et que totalPages est déjà renseigné, on saute pour 0 ms de surcoût
-                if meta.totalPages > 0 && fileModDate <= meta.lastModified {
+                let existingMeta = currentMetadata[scan.rawFileName]
+                var meta = existingMeta ?? EvaluationMetadata()
+
+                let sidecar = (sidecarModDate != nil) ? sm.loadLocalAnnotationSidecarSync(for: scan.rawFileName) : nil
+                let needsSidecarReconcile: Bool = {
+                    guard let sidecar else { return false }
+                    if existingMeta == nil { return true }
+                    if sidecar.lastModified > meta.lastModified.addingTimeInterval(1) { return true }
+                    // Rattrapage si evaluations.json avait 0 sans réinitialisation explicite (isCompleted == false)
+                    if meta.maxAnnotatedPage == 0 && meta.isCompleted != false { return true }
+                    return false
+                }()
+
+                let needsPDFInspect = (meta.totalPages == 0) || (fileModDate > meta.lastModified.addingTimeInterval(1))
+                if !needsPDFInspect && !needsSidecarReconcile {
                     continue
                 }
 
-                // Charger le document PDF de manière asynchrone
-                guard let doc = PDFDocument(url: fileURL) else { continue }
-                let totalP = doc.pageCount
-                guard totalP > 0 else { continue }
-
-                meta.totalPages = totalP
-
-                // Détection express des annotations utilisateur (de la fin vers le début)
+                // 1. Inspecter le PDF (nombre de pages + éventuelles annotations embarquées PDF Expert/Aperçu)
                 var detectedMaxAnnotated = meta.maxAnnotatedPage
-                for pIdx in stride(from: totalP - 1, through: 0, by: -1) {
-                    guard !Task.isCancelled else { return }
-                    if let page = doc.page(at: pIdx) {
-                        let hasUserAnnotations = page.annotations.contains { ann in
-                            guard let type = ann.type else { return false }
-                            // Ignorer les annotations structurelles (liens web, champs de formulaire, popups)
-                            return type != "Link" && type != "Widget" && type != "Popup"
-                        }
-                        if hasUserAnnotations {
-                            let pageNum = pIdx + 1
-                            detectedMaxAnnotated = max(detectedMaxAnnotated, pageNum)
-                            break // Page annotée la plus haute trouvée !
+                if needsPDFInspect {
+                    if let doc = PDFDocument(url: fileURL) {
+                        let totalP = doc.pageCount
+                        if totalP > 0 {
+                            meta.totalPages = totalP
+                            for pIdx in stride(from: totalP - 1, through: 0, by: -1) {
+                                guard !Task.isCancelled else { return }
+                                if let page = doc.page(at: pIdx) {
+                                    let hasUserAnnotations = page.annotations.contains { ann in
+                                        guard let type = ann.type else { return false }
+                                        return type != "Link" && type != "Widget" && type != "Popup"
+                                    }
+                                    if hasUserAnnotations {
+                                        detectedMaxAnnotated = max(detectedMaxAnnotated, pIdx + 1)
+                                        break
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+
+                // 2. Inspecter le sidecar Droopies (tracés PKDrawing, tampons, textes)
+                if needsSidecarReconcile, let sidecar {
+                    var sidecarMaxPage = 0
+                    for (key, payload) in sidecar.pages {
+                        guard let idx = Int(key) else { continue }
+                        let hasContent: Bool = !payload.stamps.isEmpty
+                            || !payload.texts.isEmpty
+                            || (payload.drawingData.flatMap { try? PKDrawing(data: $0) }?.strokes.isEmpty == false)
+                        if hasContent {
+                            sidecarMaxPage = max(sidecarMaxPage, idx + 1)
+                        }
+                    }
+                    if sidecarMaxPage > 0 {
+                        detectedMaxAnnotated = max(detectedMaxAnnotated, sidecarMaxPage)
+                    }
+                }
+
+                guard meta.totalPages > 0 else { continue }
 
                 if detectedMaxAnnotated != meta.maxAnnotatedPage {
                     meta.maxAnnotatedPage = detectedMaxAnnotated
@@ -250,8 +504,10 @@ public final class AppState: @unchecked Sendable {
                     meta.isCompleted = true
                 }
 
-                meta.lastModified = fileModDate
-                updatedMetadata[scan.rawFileName] = meta
+                if existingMeta == nil || meta != existingMeta {
+                    meta.lastModified = max(meta.lastModified, latestDiskDate)
+                    updatedMetadata[scan.rawFileName] = meta
+                }
             }
 
             guard !Task.isCancelled, !updatedMetadata.isEmpty else { return }
@@ -260,7 +516,7 @@ public final class AppState: @unchecked Sendable {
             await MainActor.run {
                 for (key, newMeta) in finalUpdates {
                     if let existing = self.evaluationsMetadata[key] {
-                        if newMeta.maxAnnotatedPage >= existing.maxAnnotatedPage {
+                        if newMeta.maxAnnotatedPage >= existing.maxAnnotatedPage || newMeta.totalPages != existing.totalPages {
                             self.evaluationsMetadata[key] = newMeta
                         }
                     } else {
@@ -294,14 +550,21 @@ public final class AppState: @unchecked Sendable {
 
         var restored: [StorageManager.ScanItem] = []
         for path in savedPaths {
-            if let scan = availableScans.first(where: { $0.path == path || $0.rawFileName == URL(fileURLWithPath: path).lastPathComponent }) {
+            let pathKey = URL(fileURLWithPath: path).lastPathComponent.precomposedStringWithCanonicalMapping.lowercased()
+            if let scan = availableScans.first(where: { $0.path == path || $0.canonicalDocumentKey == pathKey }),
+               !restored.contains(where: { $0.isSameDocument(as: scan) }) {
                 restored.append(scan)
             }
         }
         if !restored.isEmpty {
             self.openCorrectionScans = restored
-            if let activeP = activePath, let matched = restored.first(where: { $0.path == activeP || $0.rawFileName == URL(fileURLWithPath: activeP).lastPathComponent }) {
-                self.lastActiveCorrectionScan = matched
+            if let activeP = activePath {
+                let activeKey = URL(fileURLWithPath: activeP).lastPathComponent.precomposedStringWithCanonicalMapping.lowercased()
+                if let matched = restored.first(where: { $0.path == activeP || $0.canonicalDocumentKey == activeKey }) {
+                    self.lastActiveCorrectionScan = matched
+                } else {
+                    self.lastActiveCorrectionScan = restored.last ?? restored.first
+                }
             } else {
                 self.lastActiveCorrectionScan = restored.last ?? restored.first
             }
@@ -315,6 +578,34 @@ public final class AppState: @unchecked Sendable {
     public var distributionStep: Int = 1
     public var canProceedDistributionStep1: Bool = false
     public var proceedDistributionStep1Trigger: Int = 0
+    public var canProceedDistributionStep2: Bool = false
+    public var proceedDistributionStep2Trigger: Int = 0
+    public var canDistributeStep3: Bool = false
+    public var isDistributingStep3: Bool = false
+    public var isDistributionCompletedStep3: Bool = false
+    public var triggerDistributeStep3: Int = 0
+    public var triggerStep3CopyGrades: Int = 0
+    public var triggerStep3CopyStudentsAndGrades: Int = 0
+    public var triggerStep3ExportCSV: Int = 0
+    public var step3CopyFeedback: String? = nil
+
+    // MARK: - Flux d'Import CSV (3 étapes)
+    public var csvImportStep: Int = 1
+    public var csvImportHasData: Bool = false
+    public var csvImportStep2Valid: Bool = false
+    public var csvImportSelectedCount: Int = 0
+    public var isCSVImporting: Bool = false
+    public var triggerCSVImportNextStep: Int = 0
+    public var triggerCSVImportExecute: Int = 0
+
+    // MARK: - Flux de Copie entre deux Clouds (4 étapes)
+    public var cloudCopyStep: Int = 1
+    public var cloudCopySourceValid: Bool = false
+    public var cloudCopyTargetValid: Bool = false
+    public var cloudCopyContentValid: Bool = false
+    public var isCloudCopying: Bool = false
+    public var isCloudCopyCompleted: Bool = false
+    public var triggerCloudCopyExecute: Int = 0
 
     // État d'historique Undo / Redo unifié pour la barre supérieure
     public var canUndoCorrection: Bool = false
@@ -336,11 +627,11 @@ public final class AppState: @unchecked Sendable {
     public init(storageManager: StorageManager = StorageManager()) {
         self.storageManager = storageManager
         self.isOnline = NetworkMonitor.shared.isOnline
-        if let dropbox = storageManager.activeProvider as? DropboxStorageProvider {
-            self.currentRootFolderPath = dropbox.rootFolderPath
+        if let configurable = storageManager.activeProvider as? any CloudAccountConfigurableProvider {
+            self.currentRootFolderPath = configurable.rootFolderPath
         } else {
-            self.currentRootFolderPath = UserDefaults.standard.string(forKey: "droopies_dropbox_root_path")
-                ?? UserDefaults.standard.string(forKey: "droopies_selected_folder")
+            self.currentRootFolderPath = UserDefaults.standard.string(forKey: "droopies_selected_folder")
+                ?? UserDefaults.standard.string(forKey: "droopies_dropbox_root_path")
                 ?? ""
         }
 
@@ -357,10 +648,7 @@ public final class AppState: @unchecked Sendable {
                 self.isOnline = online
                 if online && wasOffline {
                     print("[AppState] 🟢 Retour de la connexion Internet détecté : Synchronisation des devoirs")
-                    let sm = self.storageManager
-                    Task.detached {
-                        await OfflineSyncEngine.shared.performSync(storageManager: sm, isOnline: true)
-                    }
+                    await self.refreshScans(forceCloud: true)
                 }
             }
         }
@@ -380,53 +668,331 @@ public final class AppState: @unchecked Sendable {
         selectedClass?.students ?? students
     }
 
-    // MARK: - Initialisation des données
+    // MARK: - Initialisation des données (Cache-First + Synchro unifiée)
 
-    /// Charge `eleves.json` et `settings.json` depuis le stockage actif avec retour de progression
+    /// Indique si un cache local utilisable existe déjà pour un démarrage instantané sans attendre le réseau.
+    public var hasUsableLocalCache: Bool {
+        let fm = FileManager.default
+        let hasEleves = fm.fileExists(atPath: storageManager.localURL(for: "Configuration/eleves.json").path)
+        let hasSettings = fm.fileExists(atPath: storageManager.localURL(for: "Configuration/settings.json").path)
+        return hasEleves || hasSettings
+    }
+
+    /// Charge instantanément les réglages, élèves, métadonnées et scans depuis le cache local (0 ms de latence réseau).
+    @MainActor
+    public func loadLocalCacheSnapshot() {
+        if let localSettings = storageManager.loadLocalSettingsSync() {
+            self.settings = localSettings
+        }
+        if let localStudents = storageManager.loadLocalStudentsSync() {
+            self.students = localStudents
+        }
+        self.evaluationsMetadata = storageManager.loadLocalEvaluationsMetadataSync()
+        let localScans = storageManager.listLocalScansSync()
+        self.availableScans = localScans
+        self.restoreOpenCorrectionSession(from: localScans)
+        if selectedClassId == nil, let first = classes.first {
+            self.selectedClassId = first.id
+        }
+        self.detectExternalPDFAnnotations()
+    }
+
+    @ObservationIgnored
+    private var activeSplashSyncTask: Task<Void, Never>? = nil
+
+    @MainActor
+    private func applySyncResult(_ syncResult: SyncCycleResult) async {
+        self.lastScansCloudCheck = Date()
+
+        if syncResult.didUpdateConfig || students.isEmpty {
+            if let localSettings = storageManager.loadLocalSettingsSync() {
+                self.settings = localSettings
+            }
+            if let localStudents = storageManager.loadLocalStudentsSync() {
+                self.students = localStudents
+                if selectedClassId == nil, let first = classes.first {
+                    self.selectedClassId = first.id
+                }
+            }
+        }
+
+        let updatedMeta = storageManager.loadLocalEvaluationsMetadataSync()
+        if updatedMeta != self.evaluationsMetadata {
+            self.evaluationsMetadata = updatedMeta
+        }
+
+        let freshList = (try? await storageManager.listLocalScans()) ?? self.availableScans
+        let listChanged = freshList.map(\.path) != self.availableScans.map(\.path)
+        self.availableScans = freshList
+        self.cleanOrphanMetadata(existingRawFileNames: Set(freshList.map { $0.rawFileName }), forceWhenEmpty: true)
+
+        if !syncResult.changedScanNames.isEmpty || listChanged {
+            for scanName in syncResult.changedScanNames {
+                let url = storageManager.localURL(for: "Evaluations/A corriger/\(scanName)")
+                PDFThumbnailMemoryCache.shared.removeCache(for: url)
+            }
+            self.lastChangedScanNames = syncResult.changedScanNames
+            self.scansRevision = UUID()
+        }
+
+        self.detectExternalPDFAnnotations()
+    }
+
+    /// Synchronisation complète exécutée pendant le SplashScreen (élèves, métadonnées, nouveaux PDF et miniatures).
+    /// S'exécute dans une tâche dédiée portée par `AppState` afin de pouvoir continuer proprement en arrière-plan
+    /// si l'utilisateur choisit d'ouvrir l'application en mode local sur un réseau lent.
+    @MainActor
+    public func performLaunchSplashSync(onProgress: (@Sendable (Double, String) -> Void)? = nil) async {
+        guard isOnline, !(storageManager.activeProvider is LocalStorageProvider), storageManager.activeProvider.isConnected else {
+            onProgress?(1.0, "Cache local prêt")
+            return
+        }
+
+        if let existingTask = activeSplashSyncTask {
+            await existingTask.value
+            onProgress?(1.0, "Espace synchronisé et à jour")
+            return
+        }
+
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.isCheckingScansCloud = true
+            defer {
+                self.isCheckingScansCloud = false
+                self.activeSplashSyncTask = nil
+            }
+
+            // Si un cycle précédent vient tout juste de se terminer, attendre brièvement la libération du verrou
+            for _ in 0..<10 where OfflineSyncEngine.shared.isSyncing {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+
+            let sm = self.storageManager
+            let protectedNames: Set<String> = self.activeCorrectionScan.map { [$0.rawFileName] } ?? []
+
+            let syncResult = await OfflineSyncEngine.shared.performSync(
+                storageManager: sm,
+                isOnline: true,
+                protectedScanNames: protectedNames,
+                deferHeavyPDFDownloads: false
+            ) { fraction, label in
+                onProgress?(fraction * 0.78, label)
+            }
+
+            await self.applySyncResult(syncResult)
+
+            if self.shouldAutoSyncStudents(knownCloudDirs: syncResult.knownCloudDirs) {
+                let studs = self.students
+                if let updated = try? await sm.autoSyncAllStudents(
+                    students: studs,
+                    knownCloudDirs: syncResult.knownCloudDirs,
+                    onProgress: { subProgress, stepText in
+                        onProgress?(0.78 + (subProgress * 0.08), stepText)
+                    }
+                ) {
+                    self.students = updated
+                }
+            }
+
+            await self.prewarmScanThumbnails { subProgress, label in
+                onProgress?(0.86 + (subProgress * 0.13), label)
+            }
+
+            onProgress?(1.0, "Espace synchronisé et à jour")
+        }
+
+        self.activeSplashSyncTask = task
+        await task.value
+    }
+
+    /// Synchronise avec le Cloud en tâche de fond après ouverture de l'interface.
+    @MainActor
+    public func syncInBackgroundAfterLaunch(knownCloudDirsOverride: Set<String>? = nil) async {
+        guard isOnline, !(storageManager.activeProvider is LocalStorageProvider) else { return }
+        guard !isCheckingScansCloud else { return }
+
+        // Si une tâche Splash vient tout juste d'être annulée par timeout, laisser le `defer` réinitialiser `isSyncing`
+        for _ in 0..<10 where OfflineSyncEngine.shared.isSyncing {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+
+        self.isCheckingScansCloud = true
+        defer { self.isCheckingScansCloud = false }
+
+        let sm = self.storageManager
+        let protectedNames: Set<String> = activeCorrectionScan.map { [$0.rawFileName] } ?? []
+        let syncResult = await OfflineSyncEngine.shared.performSync(
+            storageManager: sm,
+            isOnline: true,
+            protectedScanNames: protectedNames,
+            deferHeavyPDFDownloads: false
+        )
+        await applySyncResult(syncResult)
+
+        let dirs = syncResult.knownCloudDirs ?? knownCloudDirsOverride
+        if shouldAutoSyncStudents(knownCloudDirs: dirs) {
+            let studs = self.students
+            if let updated = try? await storageManager.autoSyncAllStudents(students: studs, knownCloudDirs: dirs) {
+                self.students = updated
+            }
+        }
+    }
+
+    private func shouldAutoSyncStudents(knownCloudDirs: Set<String>?) -> Bool {
+        guard !students.isEmpty else { return false }
+        if students.contains(where: { $0.urlDropbox.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            return true
+        }
+        if let knownCloudDirs {
+            for student in students where !student.classe.isEmpty && !student.name.isEmpty {
+                let cleanClass = Student.sanitizeFolderName(student.classe).lowercased()
+                let folderPath = "evaluations/eleves/\(cleanClass)/\(student.folderName.lowercased())"
+                if !knownCloudDirs.contains(folderPath) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /// Charge les données (utilisé lors du premier démarrage sans cache, d'un changement de dossier ou d'un rechargement manuel).
+    /// Exécute une seule passe de synchronisation unifiée sans double téléchargement.
+    @MainActor
     public func loadInitialData(onProgress: (@Sendable (Double, String) -> Void)? = nil) async {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
         do {
-            onProgress?(0.05, "Lecture des réglages (settings.json)...")
-            let sets = try await storageManager.loadSettings()
-            self.settings = sets
+            onProgress?(0.10, "Lecture du cache local...")
+            loadLocalCacheSnapshot()
 
-            onProgress?(0.15, "Lecture de la base élèves (eleves.json)...")
-            let studs = try await storageManager.loadStudents()
-            self.students = studs
-
-            let meta = await storageManager.loadEvaluationsMetadata()
-            if !meta.isEmpty {
-                self.evaluationsMetadata = meta
-            }
-
-            await refreshScans(forceCloud: false)
-
-            if selectedClassId == nil, let first = classes.first {
-                self.selectedClassId = first.id
-            }
-
-            if !isOnline || studs.isEmpty {
-                onProgress?(1.0, isOnline ? "Base de données initialisée" : "Mode Hors-Ligne activé • Données locales prêtes")
-            } else {
-                // Synchronisation et vérification fine par classe et par élève
-                let updated = try await storageManager.autoSyncAllStudents(students: studs) { subProgress, stepText in
-                    let fraction = 0.15 + (subProgress * 0.85) // 15% -> 100%
-                    onProgress?(fraction, stepText)
-                }
-                self.students = updated
-
-                // Synchronisation déterministe des devoirs en arrière-plan
+            if isOnline, !(storageManager.activeProvider is LocalStorageProvider), storageManager.activeProvider.isConnected {
+                onProgress?(0.25, "Synchronisation intelligente avec le Cloud...")
+                self.isCheckingScansCloud = true
                 let sm = self.storageManager
-                Task.detached {
-                    await OfflineSyncEngine.shared.performSync(storageManager: sm, isOnline: true)
+                let protectedNames: Set<String> = activeCorrectionScan.map { [$0.rawFileName] } ?? []
+                let syncResult = await OfflineSyncEngine.shared.performSync(
+                    storageManager: sm,
+                    isOnline: true,
+                    protectedScanNames: protectedNames,
+                    onProgress: { subFraction, subLabel in
+                        onProgress?(0.25 + (subFraction * 0.40), subLabel)
+                    }
+                )
+                self.isCheckingScansCloud = false
+                self.lastScansCloudCheck = Date()
+
+                onProgress?(0.65, "Mise à jour des données...")
+                if let sets = storageManager.loadLocalSettingsSync() {
+                    self.settings = sets
+                } else {
+                    self.settings = try await storageManager.loadSettings()
                 }
+
+                if let studs = storageManager.loadLocalStudentsSync() {
+                    self.students = studs
+                } else {
+                    self.students = try await storageManager.loadStudents()
+                }
+
+                self.evaluationsMetadata = storageManager.loadLocalEvaluationsMetadataSync()
+                let freshList = (try? await storageManager.listLocalScans()) ?? storageManager.listLocalScansSync()
+                self.availableScans = freshList
+                self.cleanOrphanMetadata(existingRawFileNames: Set(freshList.map { $0.rawFileName }), forceWhenEmpty: true)
+
+                if !syncResult.changedScanNames.isEmpty {
+                    for scanName in syncResult.changedScanNames {
+                        let url = storageManager.localURL(for: "Evaluations/A corriger/\(scanName)")
+                        PDFThumbnailMemoryCache.shared.removeCache(for: url)
+                    }
+                    self.lastChangedScanNames = syncResult.changedScanNames
+                    self.scansRevision = UUID()
+                }
+
+                self.detectExternalPDFAnnotations()
+
+                if selectedClassId == nil, let first = classes.first {
+                    self.selectedClassId = first.id
+                }
+
+                // Ne synchroniser les dossiers élèves que s'il manque un lien ou un dossier
+                if shouldAutoSyncStudents(knownCloudDirs: syncResult.knownCloudDirs) {
+                    let updated = try await storageManager.autoSyncAllStudents(
+                        students: self.students,
+                        knownCloudDirs: syncResult.knownCloudDirs
+                    ) { subProgress, stepText in
+                        let fraction = 0.70 + (subProgress * 0.30)
+                        onProgress?(fraction, stepText)
+                    }
+                    self.students = updated
+                }
+
+                onProgress?(1.0, "Données synchronisées")
+            } else {
+                // Hors-ligne ou stockage local pur
+                if let local = storageManager.activeProvider as? LocalStorageProvider {
+                    let sets = try await storageManager.loadSettings()
+                    let studs = try await storageManager.loadStudents()
+                    self.settings = sets
+                    self.students = studs
+                    self.evaluationsMetadata = await storageManager.loadEvaluationsMetadata()
+                    let list = (try? await storageManager.listLocalScans()) ?? []
+                    self.availableScans = list
+                    _ = local
+                }
+                if selectedClassId == nil, let first = classes.first {
+                    self.selectedClassId = first.id
+                }
+                onProgress?(1.0, isOnline ? "Base de données initialisée" : "Mode Hors-Ligne activé • Données locales prêtes")
             }
         } catch {
+            self.isCheckingScansCloud = false
             self.errorMessage = "Impossible de charger les données : \(error.localizedDescription)"
         }
+    }
+
+    /// Pré-génère et met en cache les miniatures page 0 (avec leurs annotations sidecar)
+    /// pendant l'écran de démarrage pour un affichage instantané de la mosaïque.
+    @MainActor
+    public func prewarmScanThumbnails(onProgress: (@Sendable (Double, String) -> Void)? = nil) async {
+        let scans = self.availableScans
+        guard !scans.isEmpty else {
+            onProgress?(1.0, "Aucune évaluation à préparer")
+            return
+        }
+
+        let sm = self.storageManager
+        let total = scans.count
+
+        await Task.detached(priority: .userInitiated) {
+            for (idx, scan) in scans.enumerated() {
+                let fileURL = sm.localURL(for: scan.path)
+                let label = "Préparation des miniatures (\(idx + 1)/\(total))..."
+                onProgress?(Double(idx) / Double(total), label)
+
+                if PDFThumbnailMemoryCache.shared.image(for: fileURL) != nil {
+                    continue
+                }
+                let sidecarURL = sm.localURL(for: StorageManager.annotationsRelativePath(for: scan.rawFileName))
+                if PDFThumbnailMemoryCache.shared.diskCached(for: fileURL, sidecarURL: sidecarURL) != nil {
+                    continue
+                }
+
+                guard let doc = PDFDocument(url: fileURL), let page = doc.page(at: 0) else {
+                    continue
+                }
+                let sidecar = sm.loadLocalAnnotationSidecarSync(for: scan.rawFileName)
+                let page0Payload = sidecar?.pagePayload(for: 0)
+
+                if let thumb = PDFEngine.shared.renderPageThumbnail(page: page, payload: page0Payload) {
+                    PDFThumbnailMemoryCache.shared.setImage(thumb, for: fileURL)
+                    PDFThumbnailMemoryCache.shared.setPageCount(doc.pageCount, for: fileURL)
+                    PDFThumbnailMemoryCache.shared.saveToDisk(thumb, pageCount: doc.pageCount, for: fileURL, sidecarURL: sidecarURL)
+                }
+            }
+            onProgress?(1.0, "Miniatures prêtes (\(total)/\(total))")
+        }.value
     }
 
     /// Bascule de dossier source avec rafraîchissement réactif instantané de l'interface et des données
@@ -435,20 +1001,169 @@ public final class AppState: @unchecked Sendable {
         let clean = newPath.trimmingCharacters(in: .whitespacesAndNewlines)
         self.currentRootFolderPath = clean
         UserDefaults.standard.set(clean, forKey: "droopies_selected_folder")
-        UserDefaults.standard.set(clean, forKey: "droopies_dropbox_root_path")
 
         if let dropbox = storageManager.activeProvider as? DropboxStorageProvider {
+            if dropbox.profileID == nil {
+                UserDefaults.standard.set(clean, forKey: "droopies_dropbox_root_path")
+            }
             dropbox.setRootFolderPath(clean)
+        } else if let configurable = storageManager.activeProvider as? any CloudAccountConfigurableProvider {
+            configurable.setRootFolderPath(clean)
+        }
+        CloudAccountStore.shared.syncActiveProfileRootFolder(clean)
+
+        await resetLocalEnvironmentAndReload(
+            transitionTitle: "Changement de dossier sur \(storageManager.activeProvider.providerType.displayName)",
+            showTransitionOverlay: true
+        )
+    }
+
+    /// Bascule de fournisseur Cloud (ou de compte Cloud) et réinitialise le cache local associé
+    @MainActor
+    public func switchCloudProvider(
+        to newProvider: StorageProvider,
+        rootFolderPath: String? = nil,
+        transitionTitle: String? = nil,
+        showTransitionOverlay: Bool = true
+    ) async {
+        let resolvedRoot = (rootFolderPath ?? (newProvider as? any CloudAccountConfigurableProvider)?.rootFolderPath ?? currentRootFolderPath)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        UserDefaults.standard.set(newProvider.providerType.rawValue, forKey: "droopies_selected_provider")
+        UserDefaults.standard.set(resolvedRoot, forKey: "droopies_selected_folder")
+        if let configurable = newProvider as? any CloudAccountConfigurableProvider {
+            configurable.setRootFolderPath(resolvedRoot)
+        }
+        storageManager.setProvider(newProvider)
+        self.currentRootFolderPath = resolvedRoot
+
+        await resetLocalEnvironmentAndReload(
+            transitionTitle: transitionTitle ?? "Chargement de votre espace \(newProvider.providerType.displayName)",
+            showTransitionOverlay: showTransitionOverlay
+        )
+    }
+
+    /// Recharge intégralement l'espace actif (nettoyage du cache local puis re-téléchargement Cloud + miniatures).
+    @MainActor
+    public func reloadActiveCloudEnvironment(
+        onProgress: (@Sendable (Double, String) -> Void)? = nil
+    ) async {
+        await resetLocalEnvironmentAndReload(
+            transitionTitle: nil,
+            showTransitionOverlay: false,
+            onProgress: onProgress
+        )
+    }
+
+    @MainActor
+    private func resetLocalEnvironmentAndReload(
+        transitionTitle: String? = nil,
+        showTransitionOverlay: Bool = true,
+        onProgress: (@Sendable (Double, String) -> Void)? = nil
+    ) async {
+        let startTime = Date()
+        let providerType = storageManager.activeProvider.providerType
+        let cleanRoot = currentRootFolderPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let displayRoot = cleanRoot.isEmpty ? "/" : "/\(cleanRoot)"
+
+        if showTransitionOverlay {
+            self.cloudTransitionProviderType = providerType
+            self.cloudTransitionTitle = transitionTitle ?? "Chargement de votre espace \(providerType.displayName)"
+            switch providerType {
+            case .googleDrive:
+                self.cloudTransitionSubtitle = "Dossier : Mon Drive › Droopies › \(cleanRoot.isEmpty ? "Racine" : cleanRoot)"
+            case .nextcloud:
+                self.cloudTransitionSubtitle = "Dossier : Nextcloud › Droopies › \(cleanRoot.isEmpty ? "Racine" : cleanRoot)"
+            default:
+                self.cloudTransitionSubtitle = "Dossier : \(displayRoot)"
+            }
+            self.cloudTransitionProgress = 0.05
+            self.cloudTransitionStepLabel = "Nettoyage du cache local..."
+            self.isTransitioningCloudSpace = true
+        }
+        onProgress?(0.05, "Nettoyage du cache local…")
+
+        defer {
+            if showTransitionOverlay {
+                self.isTransitioningCloudSpace = false
+            }
         }
 
-        // Réinitialiser la classe pour forcer la mise à jour des vues
+        // Réinitialiser l'état courant et vider le cache local lié à l'ancien dossier source / fournisseur
         self.selectedClassId = nil
+        self.currentEvaluation = nil
+        self.evaluationsMetadata = [:]
+        self.availableScans = []
+        self.openCorrectionScans = []
+        self.activeCorrectionScan = nil
+        self.lastActiveCorrectionScan = nil
+        self.lastScansCloudCheck = nil
+        OfflineSyncEngine.shared.resetSyncState(storageManager: storageManager)
+        PDFThumbnailMemoryCache.shared.clearDiskCache()
 
-        // Créer l'arborescence des 4 dossiers si elle n'existe pas encore
+        for cachedFile in [
+            "Configuration/evaluations.json",
+            "Configuration/Annotations",
+            "Configuration/eleves.json",
+            "Configuration/settings.json",
+            "Configuration/Icone Portail.png",
+            "Evaluations/A corriger"
+        ] {
+            try? await storageManager.localCacheProvider.deleteItem(at: cachedFile)
+        }
+
+        if showTransitionOverlay {
+            self.cloudTransitionProgress = 0.14
+            self.cloudTransitionStepLabel = "Vérification de l'arborescence Cloud..."
+        }
+        onProgress?(0.14, "Vérification de l'arborescence Cloud…")
+
+        // Créer l'arborescence standard si elle n'existe pas encore
         try? await storageManager.ensureSourceFolderStructure()
 
-        // Recharger immédiatement les élèves et réglages du nouveau dossier
-        await loadInitialData()
+        // Recharger immédiatement les élèves, réglages et métadonnées du nouveau dossier
+        await loadInitialData { progress, label in
+            let scaled = 0.15 + (progress * 0.70)
+            onProgress?(scaled, label)
+            guard showTransitionOverlay else { return }
+            Task { @MainActor in
+                self.cloudTransitionProgress = max(self.cloudTransitionProgress, scaled)
+                self.cloudTransitionStepLabel = label
+            }
+        }
+
+        if showTransitionOverlay {
+            self.cloudTransitionProgress = max(self.cloudTransitionProgress, 0.86)
+            self.cloudTransitionStepLabel = "Préparation des miniatures..."
+        }
+        onProgress?(0.86, "Préparation des miniatures…")
+
+        await prewarmScanThumbnails { progress, label in
+            let scaled = 0.86 + (progress * 0.13)
+            onProgress?(scaled, label)
+            guard showTransitionOverlay else { return }
+            Task { @MainActor in
+                self.cloudTransitionProgress = max(self.cloudTransitionProgress, scaled)
+                self.cloudTransitionStepLabel = label
+            }
+        }
+
+        onProgress?(1.0, "Espace prêt !")
+
+        if showTransitionOverlay {
+            let elapsed = Date().timeIntervalSince(startTime)
+            if elapsed < 0.70 {
+                try? await Task.sleep(nanoseconds: UInt64((0.70 - elapsed) * 1_000_000_000))
+            }
+            self.cloudTransitionProgress = 1.0
+            self.cloudTransitionStepLabel = "Espace prêt !"
+            try? await Task.sleep(nanoseconds: 180_000_000)
+
+            let studentLabel = students.count <= 1 ? "élève" : "élèves"
+            let evalLabel = availableScans.count <= 1 ? "évaluation" : "évaluations"
+            self.cloudTransitionToastMessage = "Espace \(providerType.displayName) (\(displayRoot)) chargé • \(students.count) \(studentLabel), \(availableScans.count) \(evalLabel)"
+            self.cloudTransitionToastRevision = UUID()
+        }
     }
 
     // MARK: - Opérations Élèves

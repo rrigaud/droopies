@@ -59,149 +59,100 @@ public struct StudentEditSheet: View {
         return Array(set).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
+    private var cloudName: String {
+        appState.storageManager.activeProvider.providerType.displayName
+    }
+
     public var body: some View {
         NavigationStack {
             Form {
-                // Section 1 : Identité scolaire (Classe avec SelectButton dynamique)
-                Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Classe de l'élève")
-                            .font(.caption.weight(.semibold))
-                            .foregroundColor(.secondary)
+                // Section 1 : Identité scolaire (Formulaire groupé uniforme Mac + iPad)
+                Section("Identité de l'élève") {
+                    LabeledContent("Classe") {
+                        classSelectorRow
+                    }
 
-                        // SelectButton horizontal défilant avec les classes existantes + bouton "+"
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(availableClasses, id: \.self) { cl in
-                                    let isSelected = (cl == classe)
-                                    Button {
-                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                            if isSelected {
-                                                classe = ""
-                                            } else {
-                                                classe = cl
-                                            }
-                                        }
-                                    } label: {
-                                        HStack(spacing: 5) {
-                                            if isSelected {
-                                                Image(systemName: "checkmark")
-                                                    .font(.system(size: 11, weight: .bold))
-                                            }
-                                            Text(cl)
-                                                .font(.system(size: 13, weight: isSelected ? .bold : .medium, design: .rounded))
-                                        }
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 8)
-                                        .background(
-                                            isSelected ?
-                                                AnyShapeStyle(Color.blue) :
-                                                AnyShapeStyle(Color.primary.opacity(0.06))
-                                        )
-                                        .foregroundColor(isSelected ? .white : .primary)
-                                        .clipShape(Capsule())
-                                        .overlay(
-                                            Capsule()
-                                                .strokeBorder(isSelected ? Color.blue.opacity(0.4) : Color.primary.opacity(0.12), lineWidth: 1)
-                                        )
-                                        .shadow(color: isSelected ? Color.blue.opacity(0.3) : .clear, radius: 4, x: 0, y: 2)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
+                    LabeledContent("Nom & Prénom") {
+                        TextField("Nom & Prénom", text: $name, prompt: Text("ex : DUPONT Jules"))
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .font(.body)
+                    }
 
-                                // Bouton "+" pour créer et ajouter une nouvelle classe
-                                Button {
-                                    newClassName = ""
-                                    showNewClassPopover = true
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "plus")
-                                            .font(.system(size: 12, weight: .bold))
-                                        Text("Nouvelle")
-                                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                    }
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(Color.blue.opacity(0.10))
-                                    .foregroundColor(.blue)
-                                    .clipShape(Capsule())
-                                    .overlay(
-                                        Capsule()
-                                            .strokeBorder(Color.blue.opacity(0.30), lineWidth: 1)
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                                .popover(isPresented: $showNewClassPopover, arrowEdge: .top) {
-                                    newClassPopoverContent
-                                }
-                            }
-                            .padding(.vertical, 2)
+                    LabeledContent("Genre") {
+                        Picker("Genre", selection: $gender) {
+                            Text("Garçon").tag(Student.Gender.male)
+                            Text("Fille").tag(Student.Gender.female)
                         }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .fixedSize()
                     }
-                    .padding(.vertical, 4)
-
-                    TextField("Nom & Prénom (ex: DUPONT Jules)", text: $name)
-                        .font(.body)
-
-                    Picker("Genre", selection: $gender) {
-                        Text("Masculin (Garçon)").tag(Student.Gender.male)
-                        Text("Féminin (Fille)").tag(Student.Gender.female)
-                    }
-                } header: {
-                    Text("Identité de l'élève")
                 }
 
                 // Section 2 : Accès Portail Élèves
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Identifiant de connexion")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        TextField("ex : prenom.nom", text: $login)
+                    LabeledContent("Identifiant") {
+                        TextField("Identifiant", text: $login, prompt: Text("ex : prenom.nom"))
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
                             .font(.system(.body, design: .monospaced))
                             .disableAutocapitalization()
                             .autocorrectionDisabled(true)
                     }
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Mot de passe / Code d'accès")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            Spacer()
+                    LabeledContent("Mot de passe") {
+                        HStack(spacing: 10) {
+                            TextField("Mot de passe", text: $password, prompt: Text("ex : mot-de-passe"))
+                                .labelsHidden()
+                                .multilineTextAlignment(.trailing)
+                                .font(.system(.body, design: .monospaced))
+                                .disableAutocapitalization()
+                                .autocorrectionDisabled(true)
+
                             Button {
                                 password = PasswordGenerator.generatePassphrase(wordCount: 2, language: appState.settings.language)
                             } label: {
-                                Label("Générer", systemImage: "sparkles")
-                                    .font(.caption2.weight(.semibold))
+                                HStack(spacing: 4) {
+                                    Image(systemName: "sparkles")
+                                    Text("Générer")
+                                }
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color.blue.opacity(0.12))
+                                .foregroundStyle(.blue)
+                                .clipShape(Capsule())
                             }
                             .buttonStyle(.borderless)
+                            .fixedSize()
+                            .layoutPriority(1)
+                            .help("Générer une phrase secrète aléatoire")
                         }
-
-                        TextField("ex : mot-de-passe", text: $password)
-                            .font(.system(.body, design: .monospaced))
-                            .disableAutocapitalization()
-                            .autocorrectionDisabled(true)
                     }
                 } header: {
                     Text("Accès au portail élève")
                 } footer: {
-                    Text("L'identifiant et le mot de passe sont en minuscules par défaut pour faciliter la saisie par les élèves.")
-                        .font(.caption2)
+                    Text("L'identifiant et le mot de passe sont générés automatiquement en minuscules si laissés vides.")
                 }
 
                 // Section 3 : Lien de partage Cloud
-                Section("Lien de dossier Cloud partagé") {
-                    TextField("Lien généré automatiquement (https://...)", text: $urlDropbox)
-                        .font(.system(.caption, design: .monospaced))
-                        .disableAutocapitalization()
-                        .autocorrectionDisabled(true)
-                        #if os(iOS)
-                        .keyboardType(.URL)
-                        .textContentType(.URL)
-                        #endif
+                Section("Dossier Cloud partagé") {
+                    LabeledContent("Lien \(cloudName)") {
+                        TextField("Lien Cloud", text: $urlDropbox, prompt: Text("Généré automatiquement (https://…)"))
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .font(.system(.callout, design: .monospaced))
+                            .disableAutocapitalization()
+                            .autocorrectionDisabled(true)
+                            #if os(iOS)
+                            .keyboardType(.URL)
+                            .textContentType(.URL)
+                            #endif
+                    }
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(isNewStudent ? "Nouvel Élève" : "Modifier l'Élève")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -217,6 +168,8 @@ public struct StudentEditSheet: View {
                     Button("Enregistrer") {
                         saveStudent()
                     }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color(hex: "10B981"))
                     .disabled(isSubmitting || name.trimmingCharacters(in: .whitespaces).isEmpty || classe.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -236,8 +189,64 @@ public struct StudentEditSheet: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 480, minHeight: 440)
+        .frame(minWidth: 500, idealWidth: 540, minHeight: 460, idealHeight: 500)
         #endif
+    }
+
+    private var classSelectorRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(availableClasses, id: \.self) { cl in
+                    let isSelected = (cl == classe)
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) {
+                            classe = isSelected ? "" : cl
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            if isSelected {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 10, weight: .bold))
+                            }
+                            Text(cl)
+                                .font(.system(size: 12.5, weight: isSelected ? .bold : .medium))
+                        }
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(isSelected ? Color.blue : Color.primary.opacity(0.06))
+                        .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.borderless)
+                    .fixedSize()
+                }
+
+                // Bouton "+" pour créer et ajouter une nouvelle classe
+                Button {
+                    newClassName = ""
+                    showNewClassPopover = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("Nouvelle")
+                            .font(.system(size: 12.5, weight: .semibold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.blue.opacity(0.12))
+                    .foregroundStyle(.blue)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.borderless)
+                .fixedSize()
+                .popover(isPresented: $showNewClassPopover, arrowEdge: .top) {
+                    newClassPopoverContent
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.vertical, 2)
+        }
     }
 
     // MARK: - Popover d'Ajout Rapide de Classe

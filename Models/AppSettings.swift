@@ -86,7 +86,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         public var displayName: String {
             switch self {
             case .dropbox: return "Dropbox"
-            case .nextcloud: return "Nextcloud (Nuage Éducation)"
+            case .nextcloud: return "Nextcloud"
             case .oneDrive: return "Microsoft OneDrive"
             case .googleDrive: return "Google Drive"
             case .local: return "Fichiers Apple / Finder (Natif)"

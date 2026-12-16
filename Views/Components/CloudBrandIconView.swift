@@ -306,3 +306,26 @@ public struct NextcloudOfficialLogo: View {
         .frame(width: size, height: size)
     }
 }
+
+public extension CloudBrandIconView {
+    /// Nom du jeu d'images officiel dans `Assets.xcassets` pour les composants `Menu` natifs.
+    static func menuAssetName(for type: AppSettings.StorageProviderType) -> String? {
+        switch type {
+        case .dropbox: return "CloudIconDropbox"
+        case .googleDrive: return "CloudIconGoogleDrive"
+        case .oneDrive: return "CloudIconOneDrive"
+        case .nextcloud: return "CloudIconNextcloud"
+        case .local: return nil
+        }
+    }
+
+    /// Label instantané affichant l'icône officielle du fournisseur depuis `Assets.xcassets`.
+    @ViewBuilder
+    static func menuLabel(for type: AppSettings.StorageProviderType) -> some View {
+        if let assetName = menuAssetName(for: type) {
+            Label(type.displayName, image: assetName)
+        } else {
+            Label(type.displayName, systemImage: type.iconName)
+        }
+    }
+}

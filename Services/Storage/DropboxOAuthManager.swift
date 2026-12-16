@@ -112,10 +112,14 @@ public final class DropboxOAuthManager: NSObject, ASWebAuthenticationPresentatio
     /// Déclenche le flux OAuth 2.0 PKCE natif avec `ASWebAuthenticationSession`.
     /// Ouvre la boîte de dialogue système sécurisée Safari, capture le code et l'échange
     /// directement contre un Refresh Token persistant et les infos de profil utilisateur.
-    public func signInWithDropbox(customAppKey: String? = nil) async throws -> DropboxAuthSession {
+    public func signInWithDropbox(
+        customAppKey: String? = nil,
+        forceAccountPrompt: Bool = false,
+        persistToLegacyDefaults: Bool = true
+    ) async throws -> DropboxAuthSession {
         let appKeyToUse = (customAppKey?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
             ? customAppKey!.trimmingCharacters(in: .whitespacesAndNewlines)
-            : effectiveAppKey
+            : (persistToLegacyDefaults ? effectiveAppKey : Self.defaultAppKey)
 
         guard !appKeyToUse.isEmpty else {
             throw StorageError.unknown("Clé d'application Dropbox manquante.")
@@ -125,7 +129,7 @@ public final class DropboxOAuthManager: NSObject, ASWebAuthenticationPresentatio
         let challenge = generateCodeChallenge(from: verifier)
 
         var components = URLComponents(string: "https://www.dropbox.com/oauth2/authorize")!
-        components.queryItems = [
+        var queryItems = [
             URLQueryItem(name: "client_id", value: appKeyToUse),
             URLQueryItem(name: "response_type", value: "code"),
             URLQueryItem(name: "token_access_type", value: "offline"),
@@ -133,6 +137,10 @@ public final class DropboxOAuthManager: NSObject, ASWebAuthenticationPresentatio
             URLQueryItem(name: "code_challenge_method", value: "S256"),
             URLQueryItem(name: "redirect_uri", value: Self.redirectURI)
         ]
+        if forceAccountPrompt {
+            queryItems.append(URLQueryItem(name: "force_reapprove", value: "true"))
+        }
+        components.queryItems = queryItems
 
         guard let authURL = components.url else {
             throw StorageError.unknown("Impossible de générer l'URL d'autorisation Dropbox.")
@@ -156,7 +164,7 @@ public final class DropboxOAuthManager: NSObject, ASWebAuthenticationPresentatio
             }
 
             session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = false
+            session.prefersEphemeralWebBrowserSession = forceAccountPrompt
             self.activeAuthSession = session
 
             guard session.start() else {
@@ -195,6 +203,7 @@ public final class DropboxOAuthManager: NSObject, ASWebAuthenticationPresentatio
             let access_token: String
             let refresh_token: String?
             let account_id: String?
+            let expires_in: TimeInterval?
         }
 
         let tokenResult = try JSONDecoder().decode(TokenExchangeResponse.self, from: data)
@@ -205,10 +214,17 @@ public final class DropboxOAuthManager: NSObject, ASWebAuthenticationPresentatio
         // 4. Récupération des informations de profil
         let profile = try await fetchAccountProfile(accessToken: tokenResult.access_token)
 
-        // 5. Mémorisation des réglages
-        effectiveAppKey = appKeyToUse
-        UserDefaults.standard.set(tokenResult.access_token, forKey: "droopies_dropbox_token")
-        UserDefaults.standard.set(refreshToken, forKey: "droopies_dropbox_refresh_token")
+        // 5. Mémorisation des réglages et date d'expiration du token (uniquement sur le slot historique si demandé)
+        if persistToLegacyDefaults {
+            effectiveAppKey = appKeyToUse
+            UserDefaults.standard.set(tokenResult.access_token, forKey: "droopies_dropbox_token")
+            UserDefaults.standard.set(refreshToken, forKey: "droopies_dropbox_refresh_token")
+            if let expiresIn = tokenResult.expires_in {
+                UserDefaults.standard.set(Date().timeIntervalSince1970 + expiresIn, forKey: "droopies_dropbox_token_expires_at")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "droopies_dropbox_token_expires_at")
+            }
+        }
 
         return DropboxAuthSession(
             displayName: profile.name,

@@ -70,12 +70,15 @@ public final class LocalStorageProvider: StorageProvider, @unchecked Sendable {
             options: [.skipsHiddenFiles]
         )
 
+        let cleanBase = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+
         return urls.map { fileURL in
             let resourceValues = try? fileURL.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey])
             let isDir = resourceValues?.isDirectory ?? false
             let size = resourceValues?.fileSize.map { Int64($0) }
             let modDate = resourceValues?.contentModificationDate
-            let relativePath = fileURL.path.replacingOccurrences(of: rootURL?.path ?? "", with: "")
+            // Construire le chemin relatif de façon déterministe (évite les divergences /var vs /private/var sur iOS)
+            let relativePath = cleanBase.isEmpty ? fileURL.lastPathComponent : "\(cleanBase)/\(fileURL.lastPathComponent)"
 
             return CloudItem(
                 name: fileURL.lastPathComponent,

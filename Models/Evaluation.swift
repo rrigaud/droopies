@@ -19,6 +19,7 @@ public struct Evaluation: Identifiable, Hashable, Sendable {
     public var isCatchUp: Bool
     public var existingBackupFileName: String?
     public var sourcePDFURL: URL?
+    public var sourceScanPath: String?
 
     public init(
         id: UUID = UUID(),
@@ -30,7 +31,8 @@ public struct Evaluation: Identifiable, Hashable, Sendable {
         copies: [StudentCopy] = [],
         isCatchUp: Bool = false,
         existingBackupFileName: String? = nil,
-        sourcePDFURL: URL? = nil
+        sourcePDFURL: URL? = nil,
+        sourceScanPath: String? = nil
     ) {
         self.id = id
         self.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -42,6 +44,7 @@ public struct Evaluation: Identifiable, Hashable, Sendable {
         self.isCatchUp = isCatchUp
         self.existingBackupFileName = existingBackupFileName
         self.sourcePDFURL = sourcePDFURL
+        self.sourceScanPath = sourceScanPath
     }
 
     // MARK: - Formatage & Parsing de date
@@ -224,5 +227,120 @@ public struct EvaluationMetadata: Codable, Hashable, Sendable {
     public var progressPercent: Int {
         if isEffectivelyCompleted { return 100 }
         return Int((progressRatio * 100).rounded())
+    }
+}
+
+// MARK: - Modèles d'Annotations Atelier (Fichier Sidecar Configuration/Annotations/*.annotations.json)
+
+public struct StampDefinition: Identifiable, Codable, Hashable, Sendable {
+    public let id: String
+    public let title: String
+    public let icon: String
+    public let bgHex: String
+    public let fgHex: String
+
+    public init(id: String, title: String, icon: String, bgHex: String, fgHex: String) {
+        self.id = id
+        self.title = title
+        self.icon = icon
+        self.bgHex = bgHex
+        self.fgHex = fgHex
+    }
+}
+
+public struct PlacedStampItem: Identifiable, Codable, Hashable, Sendable {
+    public let id: UUID
+    public let stamp: StampDefinition
+    public var xRatio: Double // 0.0 ... 1.0 coordonnée relative à la largeur
+    public var yRatio: Double // 0.0 ... 1.0 coordonnée relative à la hauteur
+
+    public init(id: UUID = UUID(), stamp: StampDefinition, xRatio: Double = 0.5, yRatio: Double = 0.5) {
+        self.id = id
+        self.stamp = stamp
+        self.xRatio = xRatio
+        self.yRatio = yRatio
+    }
+}
+
+public struct PlacedTextItem: Identifiable, Codable, Hashable, Sendable {
+    public let id: UUID
+    public var text: String
+    public var fontSize: Double
+    public var colorHex: String
+    public var xRatio: Double
+    public var yRatio: Double
+
+    public init(
+        id: UUID = UUID(),
+        text: String,
+        fontSize: Double = 16,
+        colorHex: String = "EF4444",
+        xRatio: Double = 0.5,
+        yRatio: Double = 0.5
+    ) {
+        self.id = id
+        self.text = text
+        self.fontSize = fontSize
+        self.colorHex = colorHex
+        self.xRatio = xRatio
+        self.yRatio = yRatio
+    }
+}
+
+public struct PageAnnotationPayload: Codable, Hashable, Sendable {
+    public var drawingData: Data?
+    public var stamps: [PlacedStampItem]
+    public var texts: [PlacedTextItem]
+
+    public init(drawingData: Data? = nil, stamps: [PlacedStampItem] = [], texts: [PlacedTextItem] = []) {
+        self.drawingData = drawingData
+        self.stamps = stamps
+        self.texts = texts
+    }
+
+    public var isEmpty: Bool {
+        (drawingData == nil || drawingData?.isEmpty == true) && stamps.isEmpty && texts.isEmpty
+    }
+}
+
+public struct ScanAnnotationSidecar: Codable, Hashable, Sendable {
+    public var version: Int
+    public var lastModified: Date
+    /// Clé = index de page (0-based) sérialisé en chaîne ("0", "1", ...)
+    public var pages: [String: PageAnnotationPayload]
+
+    public init(
+        version: Int = 1,
+        lastModified: Date = Date(),
+        pages: [String: PageAnnotationPayload] = [:]
+    ) {
+        self.version = version
+        self.lastModified = lastModified
+        self.pages = pages
+    }
+
+    public func pagePayload(for pageIndex: Int) -> PageAnnotationPayload? {
+        pages[String(pageIndex)]
+    }
+
+    public mutating func setPayload(_ payload: PageAnnotationPayload?, for pageIndex: Int) {
+        let key = String(pageIndex)
+        if let payload, !payload.isEmpty {
+            pages[key] = payload
+        } else {
+            pages.removeValue(forKey: key)
+        }
+    }
+
+    public var isEmpty: Bool {
+        pages.values.allSatisfy { $0.isEmpty }
+    }
+
+    /// Page annotée la plus élevée en base 1 (utile pour synchroniser la jauge de progression)
+    public var maxAnnotatedPage1Based: Int? {
+        pages.compactMap { key, value -> Int? in
+            guard !value.isEmpty, let idx = Int(key) else { return nil }
+            return idx + 1
+        }.max()
     }
 }

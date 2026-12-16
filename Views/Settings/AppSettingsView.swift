@@ -13,55 +13,39 @@ import SwiftUI
 import AuthenticationServices
 
 public struct AppSettingsView: View {
+    private struct CloudConfigSheetContext: Identifiable {
+        let id = UUID()
+        let profile: CloudAccountProfile
+        let isNewDraft: Bool
+        let autoActivate: Bool
+    }
+
     @Bindable public var appState: AppState
 
+    private var store: CloudAccountStore { CloudAccountStore.shared }
+
     @State private var selectedLanguage: AppSettings.AppLanguage = .automatic
-    @State private var selectedCloudTab: AppSettings.StorageProviderType = .dropbox
 
-    // Feuilles modales
-    @State private var isFolderPickerPresented: Bool = false
+    // Modales Cloud (dossier source, configuration)
+    @State private var folderPickerProfile: CloudAccountProfile? = nil
+    @State private var configSheetContext: CloudConfigSheetContext? = nil
 
-    // État de synchronisation
-    @State private var isSyncing: Bool = false
-    @State private var syncSuccessMessage: String? = nil
+    // Popover Accès & Confirmations
+    @State private var activePopoverProfileID: UUID? = nil
+    @State private var pendingSwitchProfile: CloudAccountProfile? = nil
+    @State private var pendingDisconnectProfile: CloudAccountProfile? = nil
+    @State private var pendingDeleteProfile: CloudAccountProfile? = nil
+    @State private var connectingProfileID: UUID? = nil
+    @State private var cloudActionError: String? = nil
 
-    // États Nextcloud
-    @AppStorage("droopies_nextcloud_url") private var nextcloudUrl: String = ""
-    @AppStorage("droopies_nextcloud_user") private var nextcloudUser: String = ""
-    @AppStorage("droopies_nextcloud_pass") private var nextcloudPass: String = ""
-    @AppStorage("droopies_nextcloud_folder") private var nextcloudFolder: String = "/Droopies/2026-2027"
+    // Statistiques de diagnostic
+    @State private var backupEvaluationsCount: Int? = nil
+    @State private var isLoadingBackupCount: Bool = false
 
     public init(appState: AppState) {
         self.appState = appState
         let savedLang = UserDefaults.standard.string(forKey: "droopies_app_language") ?? "auto"
         _selectedLanguage = State(initialValue: AppSettings.AppLanguage(rawValue: savedLang) ?? .automatic)
-        _selectedCloudTab = State(initialValue: appState.storageManager.activeProvider.providerType)
-    }
-
-    private var activeRootPath: String {
-        let clean = appState.currentRootFolderPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        return clean.isEmpty ? "/" : "/\(clean)"
-    }
-
-    private var isDropboxConnected: Bool {
-        if let dropbox = appState.storageManager.activeProvider as? DropboxStorageProvider {
-            return dropbox.isConnected
-        }
-        return false
-    }
-
-    private var dropboxDisplayName: String {
-        if let dropbox = appState.storageManager.activeProvider as? DropboxStorageProvider {
-            return dropbox.accountDisplayName ?? dropbox.accountEmail ?? "Compte personnel"
-        }
-        return "Compte personnel"
-    }
-
-    private var dropboxEmail: String? {
-        if let dropbox = appState.storageManager.activeProvider as? DropboxStorageProvider {
-            return dropbox.accountEmail
-        }
-        return nil
     }
 
     public var body: some View {
@@ -88,15 +72,85 @@ public struct AppSettingsView: View {
             .padding(.bottom, 36)
         }
         .background(Color.clear)
-        .sheet(isPresented: $isFolderPickerPresented) {
+        .sheet(item: $folderPickerProfile) { targetProfile in
             CloudFolderPickerSheet(
-                provider: appState.storageManager.activeProvider,
-                initialPath: appState.currentRootFolderPath
+                provider: store.makeProvider(for: targetProfile),
+                initialPath: targetProfile.rootFolderPath
             ) { chosenPath in
                 Task {
-                    await appState.switchSourceFolder(to: chosenPath)
+                    await store.updateRootFolderPath(chosenPath, for: targetProfile.id, using: appState)
                 }
             }
+        }
+        .sheet(item: $configSheetContext) { context in
+            CloudAccountConfigSheet(
+                profile: context.profile,
+                isNewDraft: context.isNewDraft,
+                autoActivateAfterConnect: context.autoActivate,
+                onCancelUnconnectedDraft: {
+                    store.removeProfile(context.profile.id)
+                }
+            )
+            .environment(appState)
+        }
+        .alert(
+            pendingSwitchProfile?.switchAlertTitle ?? "",
+            isPresented: Binding(
+                get: { pendingSwitchProfile != nil },
+                set: { if !$0 { pendingSwitchProfile = nil } }
+            ),
+            presenting: pendingSwitchProfile
+        ) { target in
+            Button("Basculer") {
+                let chosen = target
+                pendingSwitchProfile = nil
+                Task {
+                    await store.activateProfile(chosen.id, using: appState, showTransitionOverlay: true)
+                }
+            }
+            Button("Annuler", role: .cancel) {
+                pendingSwitchProfile = nil
+            }
+        }
+        .alert(
+            "Se déconnecter de \(pendingDisconnectProfile?.displayTitle ?? "") ?",
+            isPresented: Binding(
+                get: { pendingDisconnectProfile != nil },
+                set: { if !$0 { pendingDisconnectProfile = nil } }
+            ),
+            presenting: pendingDisconnectProfile
+        ) { target in
+            Button("Se déconnecter", role: .destructive) {
+                let chosen = target
+                pendingDisconnectProfile = nil
+                Task {
+                    await disconnectProfileRow(chosen)
+                }
+            }
+            Button("Annuler", role: .cancel) {
+                pendingDisconnectProfile = nil
+            }
+        } message: { target in
+            Text("Vos fichiers déjà synchronisés sur le Cloud ne sont pas supprimés. Vous pourrez vous reconnecter à tout moment.")
+        }
+        .alert(
+            "Retirer \(pendingDeleteProfile?.displayTitle ?? "") ?",
+            isPresented: Binding(
+                get: { pendingDeleteProfile != nil },
+                set: { if !$0 { pendingDeleteProfile = nil } }
+            ),
+            presenting: pendingDeleteProfile
+        ) { target in
+            Button("Retirer de la liste", role: .destructive) {
+                let chosen = target
+                pendingDeleteProfile = nil
+                store.removeProfile(chosen.id)
+            }
+            Button("Annuler", role: .cancel) {
+                pendingDeleteProfile = nil
+            }
+        } message: { _ in
+            Text("Cette ligne sera retirée des réglages de Droopies. Vos fichiers stockés sur le Cloud restent intacts.")
         }
     }
 
@@ -143,10 +197,6 @@ public struct AppSettingsView: View {
             .padding(.vertical, 8)
             .background(Color(white: 0.5, opacity: 0.05))
             .clipShape(RoundedRectangle(cornerRadius: 10))
-
-            Text(appState.t(.settingsLangFooter))
-                .font(.caption2)
-                .foregroundColor(.secondary)
         }
         .padding(18)
         .background(Color(white: 0.5, opacity: 0.04))
@@ -157,45 +207,85 @@ public struct AppSettingsView: View {
         )
     }
 
-    // MARK: - 2. Carte Stockage & Services Cloud
+    // MARK: - 2. Carte Stockage & Services Cloud (Tableau Natif Multi-Comptes)
 
     private var cloudStorageCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label(appState.t(.settingsCloudStorage), systemImage: "icloud.fill")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundColor(.primary)
+            // En-tête : Titre + Actions (Copier / Ajouter un service Cloud)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 12) {
+                    Label(appState.t(.settingsCloudStorage), systemImage: "icloud.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(.primary)
 
-            // 4 Gros boutons agissant comme des radiobuttons
-            HStack(spacing: 8) {
-                cloudRadioButton(
-                    type: .dropbox,
-                    label: "Dropbox",
-                    color: Color(red: 0.0, green: 0.38, blue: 1.0)
-                )
-                cloudRadioButton(
-                    type: .nextcloud,
-                    label: "Nextcloud",
-                    color: Color(red: 0.0, green: 0.51, blue: 0.79)
-                )
-                cloudRadioButton(
-                    type: .oneDrive,
-                    label: "OneDrive",
-                    color: Color(red: 0.0, green: 0.47, blue: 0.83)
-                )
-                cloudRadioButton(
-                    type: .googleDrive,
-                    label: "Google Drive",
-                    color: Color(red: 0.0, green: 0.67, blue: 0.28)
-                )
+                    Spacer(minLength: 12)
+
+                    cloudHeaderActions
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(appState.t(.settingsCloudStorage), systemImage: "icloud.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(.primary)
+
+                    cloudHeaderActions
+                }
             }
 
-            // Carte de configuration contextuelle sous les 4 boutons
-            cloudConfigurationCard
+            if let cloudActionError {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                    Text(cloudActionError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                    Spacer()
+                    Button("Fermer") {
+                        self.cloudActionError = nil
+                    }
+                    .font(.caption2)
+                }
+                .padding(10)
+                .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+            }
 
-            Text(appState.t(.settingsCloudFooter))
-                .font(.caption2)
-                .foregroundColor(.secondary)
+            // Tableau pleine largeur avec en-têtes explicites et lignes fines (style Tableau des Élèves)
+            if store.profiles.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "icloud.slash")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                    Text("Aucun service Cloud configuré.")
+                        .font(.subheadline.weight(.medium))
+                    Text("Cliquez sur « Ajouter un service Cloud » en haut à droite pour connecter un compte Dropbox ou Google Drive.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+                .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 12))
+            } else {
+                cloudAccountsTable
+            }
+
+            // Bandeau de réassurance Confidentialité / Zéro serveur tiers (sous le tableau)
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.shield.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(.green)
+
+                Text("Droopies fonctionne à 100 % avec votre cloud personnel ou institutionnel (aucun serveur tiers n'est impliqué).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Color.green.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
         .background(Color(white: 0.5, opacity: 0.04))
         .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -203,6 +293,319 @@ public struct AppSettingsView: View {
             RoundedRectangle(cornerRadius: 16)
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
+    }
+
+    private var eligibleCloudCopyCount: Int {
+        store.connectedProfiles.filter {
+            !$0.rootFolderPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }.count
+    }
+
+    private var cloudHeaderActions: some View {
+        HStack(spacing: 8) {
+            if !store.profiles.isEmpty {
+                Button {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        appState.showCloudCopyWizard = true
+                    }
+                } label: {
+                    Label("Copier un Cloud", systemImage: "doc.on.doc.fill")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(eligibleCloudCopyCount < 2)
+                .help(eligibleCloudCopyCount >= 2
+                      ? "Copier un espace Cloud vers un autre"
+                      : "Connectez au moins deux services Cloud avec un dossier configuré pour copier")
+            }
+
+            Menu {
+                ForEach(CloudAccountStore.supportedProviders) { providerType in
+                    Button {
+                        let draft = store.addDraftProfile(providerType: providerType)
+                        configSheetContext = CloudConfigSheetContext(
+                            profile: draft,
+                            isNewDraft: true,
+                            autoActivate: false
+                        )
+                    } label: {
+                        CloudBrandIconView.menuLabel(for: providerType)
+                    }
+                }
+            } label: {
+                Label("Ajouter un service Cloud", systemImage: "plus.circle.fill")
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+        }
+    }
+
+    // MARK: - Tableau Natif Multi-Comptes Cloud (Auto-dimensionné et 100 % pleine largeur)
+
+    private var cloudAccountsTable: some View {
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+            // En-tête des colonnes
+            GridRow {
+                Text("Service")
+                    .fixedSize(horizontal: true, vertical: false)
+
+                Text("Profil")
+                    .frame(minWidth: 60, maxWidth: .infinity, alignment: .leading)
+
+                Text("Dossier")
+                    .fixedSize(horizontal: true, vertical: false)
+
+                Text("Accès")
+                    .fixedSize(horizontal: true, vertical: false)
+                    .gridColumnAlignment(.center)
+
+                Text("Connecté")
+                    .fixedSize(horizontal: true, vertical: false)
+                    .gridColumnAlignment(.center)
+
+                Color.clear
+                    .frame(width: 24, height: 1)
+                    .fixedSize()
+                    .gridColumnAlignment(.trailing)
+            }
+            .font(.caption.bold())
+            .foregroundColor(.secondary)
+
+            ForEach(store.profiles) { profile in
+                Divider()
+                    .gridCellUnsizedAxes(.horizontal)
+                    .opacity(0.5)
+
+                cloudGridRow(for: profile)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.primary.opacity(0.07), lineWidth: 1)
+        )
+    }
+
+    private func cloudGridRow(for profile: CloudAccountProfile) -> some View {
+        let isConnected = store.isConnected(profile)
+        let isActive = (store.activeProfileID == profile.id && isConnected)
+        let isBusyConnecting = (connectingProfileID == profile.id)
+
+        return GridRow(alignment: .center) {
+            // 1. Service (icône officielle + nom du service)
+            HStack(spacing: 7) {
+                CloudBrandIconView(type: profile.providerType, size: 19, isSelected: false)
+
+                Text(profile.providerType.displayName)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+
+            // 2. Profil (nom obligatoire + email discret)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(profile.effectiveLabel)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                if isConnected, let email = profile.accountEmail, !email.isEmpty {
+                    Text(email)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            .frame(minWidth: 60, maxWidth: .infinity, alignment: .leading)
+
+            // 3. Dossier (dimensionné naturellement pour afficher le nom complet sans vide inutile)
+            Button {
+                folderPickerProfile = profile
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "folder.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.blue)
+                    Text(profile.folderDisplayLabel)
+                        .font(.system(.caption, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(!isConnected || isBusyConnecting)
+            .fixedSize(horizontal: true, vertical: false)
+
+            // 4. Accès (icône compacte + popover natif explicatif au clic)
+            Button {
+                activePopoverProfileID = profile.id
+            } label: {
+                Image(systemName: profile.accessScope.iconName)
+                    .foregroundStyle(profile.accessScope.badgeColor)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .fixedSize(horizontal: true, vertical: false)
+            .popover(
+                isPresented: Binding(
+                    get: { activePopoverProfileID == profile.id },
+                    set: { if !$0 && activePopoverProfileID == profile.id { activePopoverProfileID = nil } }
+                ),
+                arrowEdge: .bottom
+            ) {
+                accessPopoverContent(for: profile)
+            }
+
+            // 5. Connecté (interrupteur natif gris éteint / bleu allumé)
+            Group {
+                if isBusyConnecting {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { isConnected },
+                            set: { wantConnect in
+                                if wantConnect && !isConnected {
+                                    Task { await connectProfileRow(profile, activateAfterConnect: false) }
+                                } else if !wantConnect && isConnected {
+                                    if isActive {
+                                        pendingDisconnectProfile = profile
+                                    } else {
+                                        Task { await disconnectProfileRow(profile) }
+                                    }
+                                }
+                            }
+                        )
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(.blue)
+                    .controlSize(.small)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+
+            // 6. Menu d'actions tout à droite (Charger / Configurer / Supprimer)
+            Menu {
+                if !isActive {
+                    Button {
+                        handleActivateButtonTap(for: profile)
+                    } label: {
+                        Label("Charger cet espace", systemImage: "arrow.triangle.2.circlepath")
+                    }
+
+                    Divider()
+                }
+
+                Button {
+                    configSheetContext = CloudConfigSheetContext(
+                        profile: profile,
+                        isNewDraft: false,
+                        autoActivate: false
+                    )
+                } label: {
+                    Label("Configurer…", systemImage: "gearshape")
+                }
+
+                if !isActive {
+                    Divider()
+
+                    Button(role: .destructive) {
+                        pendingDeleteProfile = profile
+                    } label: {
+                        Label("Supprimer", systemImage: "trash")
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 16))
+                    .foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+    }
+
+    private func accessPopoverContent(for profile: CloudAccountProfile) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: profile.accessScope.iconName)
+                    .foregroundStyle(profile.accessScope.badgeColor)
+                    .font(.headline)
+                Text(profile.accessScope.popoverTitle(for: profile.providerType))
+                    .font(.subheadline.weight(.bold))
+            }
+
+            Text(profile.accessScope.popoverDescription(for: profile.providerType))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(width: 300)
+        .presentationCompactAdaptation(.popover)
+    }
+
+    // MARK: - Actions sur les lignes Cloud
+
+    @MainActor
+    private func handleActivateButtonTap(for profile: CloudAccountProfile) {
+        if !store.isConfigured(profile) {
+            configSheetContext = CloudConfigSheetContext(
+                profile: profile,
+                isNewDraft: false,
+                autoActivate: true
+            )
+            return
+        }
+
+        if !store.isConnected(profile) {
+            Task {
+                await connectProfileRow(profile, activateAfterConnect: true)
+            }
+            return
+        }
+
+        pendingSwitchProfile = profile
+    }
+
+    @MainActor
+    private func connectProfileRow(_ profile: CloudAccountProfile, activateAfterConnect: Bool) async {
+        connectingProfileID = profile.id
+        cloudActionError = nil
+        defer { connectingProfileID = nil }
+
+        do {
+            let res = try await store.connectProfile(id: profile.id)
+            if activateAfterConnect || res.shouldAutoActivate {
+                await store.activateProfile(res.profile.id, using: appState, showTransitionOverlay: true)
+            }
+        } catch {
+            if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
+                cloudActionError = "Échec de connexion à \(profile.displayTitle) : \(error.localizedDescription)"
+            }
+        }
+    }
+
+    @MainActor
+    private func disconnectProfileRow(_ profile: CloudAccountProfile) async {
+        let wasActive = (store.activeProfileID == profile.id)
+        await store.disconnectProfile(profile.id, using: appState)
+        if wasActive {
+            appState.lastScansCloudCheck = nil
+            OfflineSyncEngine.shared.resetSyncState(storageManager: appState.storageManager)
+            await appState.loadInitialData()
+        }
     }
 
     // MARK: - 3. Carte Synchronisation & Diagnostic Local
@@ -250,6 +653,31 @@ public struct AppSettingsView: View {
                 Divider().opacity(0.4)
 
                 HStack {
+                    Label("Évaluations en cours (À corriger)", systemImage: "doc.richtext")
+                        .font(.system(size: 13.5))
+                    Spacer()
+                    Text("\(appState.availableScans.count)")
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(.secondary)
+                }
+                Divider().opacity(0.4)
+
+                HStack {
+                    Label("Évaluations rendues (Backup)", systemImage: "archivebox")
+                        .font(.system(size: 13.5))
+                    Spacer()
+                    if isLoadingBackupCount {
+                        ProgressView()
+                            .controlSize(.mini)
+                    } else {
+                        Text(backupEvaluationsCount.map { "\($0)" } ?? "—")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                Divider().opacity(0.4)
+
+                HStack {
                     Label(appState.t(.settingsLastSync), systemImage: "clock.arrow.circlepath")
                         .font(.system(size: 13.5))
                     Spacer()
@@ -257,57 +685,13 @@ public struct AppSettingsView: View {
                         .font(.system(size: 13.5))
                         .foregroundColor(.secondary)
                 }
-                Divider().opacity(0.4)
-
-                Toggle(isOn: Binding(
-                    get: { NetworkMonitor.shared.isForcedOffline },
-                    set: { NetworkMonitor.shared.isForcedOffline = $0 }
-                )) {
-                    Label("Simuler le Mode Hors-Ligne (Test)", systemImage: "bolt.slash")
-                        .font(.system(size: 13.5))
-                }
-                .tint(.orange)
             }
             .padding(14)
             .background(Color(white: 0.5, opacity: 0.05))
             .clipShape(RoundedRectangle(cornerRadius: 12))
-
-            Button {
-                isSyncing = true
-                Task {
-                    await appState.loadInitialData()
-                    isSyncing = false
-                    syncSuccessMessage = appState.t(.settingsReloadSuccess)
-                    try? await Task.sleep(nanoseconds: 3_000_000_000)
-                    syncSuccessMessage = nil
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 13, weight: .bold))
-                    Text(appState.t(.settingsReloadFiles))
-                        .font(.system(size: 13, weight: .semibold))
-                    Spacer()
-                    if isSyncing {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else if let msg = syncSuccessMessage {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                            Text(msg)
-                        }
-                        .font(.caption.bold())
-                        .foregroundColor(.green)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Color.blue.opacity(0.12))
-                .foregroundColor(.blue)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+            .task(id: "\(store.activeProfileID?.uuidString ?? "none")::\(appState.currentRootFolderPath)::\(appState.isOnline)") {
+                await loadBackupEvaluationsCount()
             }
-            .buttonStyle(.plain)
-            .disabled(isSyncing)
         }
         .padding(18)
         .background(Color(white: 0.5, opacity: 0.04))
@@ -316,6 +700,19 @@ public struct AppSettingsView: View {
             RoundedRectangle(cornerRadius: 16)
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
+    }
+
+    @MainActor
+    private func loadBackupEvaluationsCount() async {
+        guard appState.isOnline && appState.storageManager.activeProvider.isConnected else {
+            backupEvaluationsCount = nil
+            return
+        }
+        isLoadingBackupCount = true
+        defer { isLoadingBackupCount = false }
+
+        let items = (try? await appState.storageManager.activeProvider.listContents(at: "Evaluations/Backup")) ?? []
+        backupEvaluationsCount = items.filter { !$0.isDirectory && $0.name.lowercased().hasSuffix(".pdf") }.count
     }
 
     // MARK: - 4. Carte À Propos & Confidentialité
@@ -361,361 +758,5 @@ public struct AppSettingsView: View {
             RoundedRectangle(cornerRadius: 16)
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
-    }
-
-    // MARK: - Composant Radiobutton pour le choix du Cloud
-
-    @ViewBuilder
-    private func cloudRadioButton(
-        type: AppSettings.StorageProviderType,
-        label: String,
-        color: Color
-    ) -> some View {
-        let isSelected = selectedCloudTab == type
-        let isActiveService = appState.storageManager.activeProvider.providerType == type && appState.storageManager.activeProvider.isConnected
-
-        Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                selectedCloudTab = type
-            }
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                VStack(spacing: 7) {
-                    CloudBrandIconView(type: type, size: 26, isSelected: isSelected)
-                        .frame(height: 26)
-
-                    Text(label)
-                        .font(.system(size: 11, weight: isSelected ? .bold : .medium))
-                        .foregroundColor(isSelected ? .white : .primary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(
-                    Group {
-                        if isSelected {
-                            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .fill(LinearGradient(colors: [color, color.opacity(0.85)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .shadow(color: color.opacity(0.35), radius: 6, y: 2)
-                        } else {
-                            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .fill(Color.primary.opacity(0.04))
-                        }
-                    }
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .stroke(isSelected ? Color.white.opacity(0.35) : Color.primary.opacity(0.08), lineWidth: 1)
-                )
-
-                // Pastille verte indiquant le service actuellement actif
-                if isActiveService {
-                    Circle()
-                        .fill(Color.green)
-                        .frame(width: 8, height: 8)
-                        .padding(5)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - Carte de Configuration Dynamique (Selon le Cloud sélectionné)
-
-    @ViewBuilder
-    private var cloudConfigurationCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            switch selectedCloudTab {
-            case .dropbox:
-                dropboxConfigView
-            case .nextcloud:
-                nextcloudConfigView
-            case .oneDrive:
-                oneDriveConfigView
-            case .googleDrive:
-                googleDriveConfigView
-            case .local:
-                EmptyView()
-            }
-        }
-        .padding(14)
-        .background(Color.primary.opacity(0.03))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-        )
-    }
-
-    // MARK: - 1. Configuration Dropbox
-
-    @ViewBuilder
-    private var dropboxConfigView: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // En-tête
-            HStack {
-                CloudBrandIconView(type: .dropbox, size: 20)
-                Text("Dropbox")
-                    .font(.subheadline.bold())
-
-                Spacer()
-
-                if isDropboxConnected {
-                    BadgeView(appState.t(.statusConnected), icon: "checkmark.circle.fill", style: .success)
-                } else {
-                    BadgeView(appState.t(.statusNotConnected), icon: "exclamationmark.circle.fill", style: .warning)
-                }
-            }
-
-            Divider()
-
-            // Compte associé
-            VStack(alignment: .leading, spacing: 6) {
-                Text(appState.t(.cloudAccount))
-                    .font(.caption.bold())
-                    .foregroundColor(.secondary)
-
-                if isDropboxConnected {
-                    HStack(spacing: 10) {
-                        Image(systemName: "person.crop.circle.fill")
-                            .font(.system(size: 22))
-                            .foregroundColor(.blue)
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(dropboxDisplayName)
-                                .font(.system(size: 13, weight: .semibold))
-
-                            if let email = dropboxEmail {
-                                Text(email)
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-
-                        Spacer()
-
-                        Button(role: .destructive) {
-                            disconnectDropbox()
-                        } label: {
-                            Text(appState.t(.cloudDisconnect))
-                                .font(.caption)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-                    .padding(8)
-                    .background(Color.primary.opacity(0.03))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                } else {
-                    Button {
-                        connectDropbox()
-                    } label: {
-                        Label(appState.t(.cloudConnect), systemImage: "arrow.right.circle.fill")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color(red: 0.0, green: 0.38, blue: 1.0))
-                }
-            }
-
-            // Dossier Source dans Dropbox
-            if isDropboxConnected {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(appState.t(.cloudFolder))
-                        .font(.caption.bold())
-                        .foregroundColor(.secondary)
-
-                    HStack(spacing: 8) {
-                        Image(systemName: "folder.fill")
-                            .foregroundColor(.blue)
-
-                        Text(activeRootPath)
-                            .font(.system(.subheadline, design: .monospaced))
-                            .foregroundColor(.primary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-
-                        Spacer()
-
-                        Button {
-                            isFolderPickerPresented = true
-                        } label: {
-                            Label(appState.t(.navChangeFolder), systemImage: "folder.badge.gearshape")
-                                .font(.caption)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-                    .padding(8)
-                    .background(Color.primary.opacity(0.03))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                }
-            }
-        }
-    }
-
-    // MARK: - 2. Configuration Nextcloud
-
-    @ViewBuilder
-    private var nextcloudConfigView: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                CloudBrandIconView(type: .nextcloud, size: 20)
-                Text("Nextcloud / Nuage Éducation")
-                    .font(.subheadline.bold())
-
-                Spacer()
-
-                BadgeView(appState.t(.statusConfigurable), icon: "gearshape.fill", style: .warning)
-            }
-
-            Text(appState.t(.cloudNextcloudDesc))
-                .font(.caption2)
-                .foregroundColor(.secondary)
-                .lineSpacing(2)
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Adresse du serveur WebDAV :")
-                        .font(.caption.bold())
-                        .foregroundColor(.secondary)
-                    TextField("https://nuage03.apps.education.fr/remote.php/dav/files/...", text: $nextcloudUrl)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.caption)
-                }
-
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Identifiant académique :")
-                            .font(.caption.bold())
-                            .foregroundColor(.secondary)
-                        TextField("prenom.nom", text: $nextcloudUser)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.caption)
-                    }
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Mot de passe d'application :")
-                            .font(.caption.bold())
-                            .foregroundColor(.secondary)
-                        SecureField("••••••••••••", text: $nextcloudPass)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.caption)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Dossier Source dans Nextcloud :")
-                        .font(.caption.bold())
-                        .foregroundColor(.secondary)
-                    TextField("/Droopies/2026-2027", text: $nextcloudFolder)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.caption)
-                }
-            }
-        }
-    }
-
-    // MARK: - 3. Information OneDrive
-
-    @ViewBuilder
-    private var oneDriveConfigView: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                CloudBrandIconView(type: .oneDrive, size: 20)
-                Text("Microsoft OneDrive")
-                    .font(.subheadline.bold())
-
-                Spacer()
-
-                BadgeView(appState.t(.statusComingSoon), icon: "clock.badge.exclamationmark", style: .neutral)
-            }
-
-            Text(appState.t(.cloudOneDriveDesc))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .lineSpacing(2)
-
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark.shield.fill")
-                    .foregroundColor(.blue)
-                Text("Compatible avec les comptes scolaires Microsoft 365 Éducation & Entra ID")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.blue.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-        }
-    }
-
-    // MARK: - 4. Information Google Drive
-
-    @ViewBuilder
-    private var googleDriveConfigView: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                CloudBrandIconView(type: .googleDrive, size: 20)
-                Text("Google Drive")
-                    .font(.subheadline.bold())
-
-                Spacer()
-
-                BadgeView(appState.t(.statusComingSoon), icon: "clock.badge.exclamationmark", style: .neutral)
-            }
-
-            Text(appState.t(.cloudGoogleDriveDesc))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .lineSpacing(2)
-
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark.shield.fill")
-                    .foregroundColor(.green)
-                Text("Compatible avec Google Workspace for Education & Google Classroom")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.green.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-        }
-    }
-
-    // MARK: - Actions Dropbox
-
-    private func connectDropbox() {
-        Task {
-            do {
-                let session = try await DropboxOAuthManager.shared.signInWithDropbox()
-                let provider = DropboxStorageProvider()
-                provider.configure(session: session, rootFolderPath: appState.currentRootFolderPath)
-
-                await MainActor.run {
-                    appState.storageManager.setProvider(provider)
-                }
-                await appState.loadInitialData()
-            } catch {
-                // Annulé ou erreur gérée
-            }
-        }
-    }
-
-    private func disconnectDropbox() {
-        Task {
-            let provider = DropboxStorageProvider()
-            try? await provider.disconnect()
-            await MainActor.run {
-                UserDefaults.standard.removeObject(forKey: "droopies_dropbox_token")
-                UserDefaults.standard.removeObject(forKey: "droopies_dropbox_refresh_token")
-                Task {
-                    await appState.loadInitialData()
-                }
-            }
-        }
     }
 }

@@ -52,6 +52,10 @@ public struct MainSplitView: View {
     // Boîtes de dialogue Cloud
     @State private var showFolderPicker: Bool = false
     @State private var showCloudSetupSheet: Bool = false
+    @State private var pendingSidebarCloudSwitch: CloudAccountProfile? = nil
+    @State private var incomingImportTask: Task<Void, Never>? = nil
+    @State private var visibleCloudToast: String? = nil
+    @State private var cloudToastTask: Task<Void, Never>? = nil
 
     @Namespace private var toolbarNamespace
 
@@ -80,6 +84,9 @@ public struct MainSplitView: View {
                                 currentStep: .constant(1),
                                 onDistributeScan: { scan in
                                     appState.targetScanForDistribution = scan
+                                    appState.isDistributionCompletedStep3 = false
+                                    appState.canDistributeStep3 = false
+                                    appState.step3CopyFeedback = nil
                                     withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                                         activeScreen = .distribution
                                         appState.distributionStep = 1
@@ -89,11 +96,19 @@ public struct MainSplitView: View {
                         case .distribution:
                             CorrectionWorkflowView(appState: appState)
                         case .students:
-                            StudentsManagementView(appState: appState)
+                            if appState.showCSVImportSheet {
+                                CSVImportWizardSheet(appState: appState)
+                            } else {
+                                StudentsManagementView(appState: appState)
+                            }
                         case .portal:
                             PortalSettingsView(appState: appState)
                         case .settings:
-                            AppSettingsView(appState: appState)
+                            if appState.showCloudCopyWizard {
+                                CloudMigrationSheet(appState: appState)
+                            } else {
+                                AppSettingsView(appState: appState)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -117,7 +132,40 @@ public struct MainSplitView: View {
                             .transition(.move(edge: .leading).combined(with: .opacity))
                             .zIndex(20)
                     }
+
+                    // MARK: - 4. Toast de confirmation après changement de Cloud / Dossier
+                    if let toast = visibleCloudToast, !appState.isTransitioningCloudSpace {
+                        VStack {
+                            Spacer()
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundColor(.green)
+                                Text(toast)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(.primary)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(.regularMaterial, in: Capsule())
+                            .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                            .shadow(color: .black.opacity(0.15), radius: 12, y: 5)
+                            .padding(.bottom, 24)
+                            .frame(maxWidth: .infinity)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                        .allowsHitTesting(false)
+                        .zIndex(45)
+                    }
+
+                    // MARK: - 5. Overlay Plein Écran de Transition Cloud (Mini-Splashscreen)
+                    if appState.isTransitioningCloudSpace {
+                        cloudTransitionOverlay
+                            .transition(.opacity)
+                            .zIndex(100)
+                    }
                 }
+                .animation(.easeInOut(duration: 0.22), value: appState.isTransitioningCloudSpace)
+                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: visibleCloudToast)
                 .navigationTitle(currentNavigationTitle)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
@@ -162,8 +210,8 @@ public struct MainSplitView: View {
             NavigationStack {
                 SplashSetupView(appState: appState, isSwitcherMode: true) {
                     showCloudSetupSheet = false
-                    if let dropbox = appState.storageManager.activeProvider as? DropboxStorageProvider {
-                        appState.currentRootFolderPath = dropbox.rootFolderPath
+                    if let configurable = appState.storageManager.activeProvider as? any CloudAccountConfigurableProvider {
+                        appState.currentRootFolderPath = configurable.rootFolderPath
                     }
                     Task {
                         await appState.loadInitialData()
@@ -174,108 +222,65 @@ public struct MainSplitView: View {
         .sheet(isPresented: $appState.showAddStudentSheet) {
             StudentEditSheet(appState: appState)
         }
-        #if os(iOS)
-        .fullScreenCover(isPresented: $appState.showCSVImportSheet) {
-            CSVImportWizardSheet(appState: appState)
-        }
-        #else
-        .sheet(isPresented: $appState.showCSVImportSheet) {
-            CSVImportWizardSheet(appState: appState)
-                .frame(minWidth: 1050, minHeight: 720)
-        }
-        #endif
-        .task {
-            await appState.loadInitialData()
-        }
-        .onAppear {
-            if CommandLine.arguments.contains("-testOffline") {
-                appState.isOnline = false
-            }
-            if CommandLine.arguments.contains("-testSidebar") {
-                isSidebarOpen = true
-            }
-            if CommandLine.arguments.contains("-testManyClasses") {
-                if !appState.students.contains(where: { $0.classe == "3e1" }) {
-                    appState.students.append(contentsOf: [
-                        Student(id: 101, name: "Lucas A.", classe: "3e1", login: "la", password: "p1"),
-                        Student(id: 102, name: "Chloé B.", classe: "3e4", login: "cb", password: "p2"),
-                        Student(id: 103, name: "Théo C.", classe: "3e5", login: "tc", password: "p3"),
-                    ])
+        .alert(
+            pendingSidebarCloudSwitch?.switchAlertTitle ?? "",
+            isPresented: Binding(
+                get: { pendingSidebarCloudSwitch != nil },
+                set: { if !$0 { pendingSidebarCloudSwitch = nil } }
+            ),
+            presenting: pendingSidebarCloudSwitch
+        ) { target in
+            Button("Basculer") {
+                let chosen = target
+                pendingSidebarCloudSwitch = nil
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    isSidebarOpen = false
                 }
-            }
-            if CommandLine.arguments.contains("-testResumeButton") {
-                let scans = appState.storageManager.listLocalScansSync()
-                for scan in scans.prefix(2) {
-                    if !appState.openCorrectionScans.contains(where: { $0.id == scan.id }) {
-                        appState.openCorrectionScans.append(scan)
-                    }
-                }
-                appState.activeCorrectionScan = nil
-                activeScreen = .mosaic
-            }
-            if CommandLine.arguments.contains("-testStudents") {
-                activeScreen = .students
-                if CommandLine.arguments.contains("-testAddStudentSheet") {
-                    appState.showAddStudentSheet = true
-                }
-            } else if CommandLine.arguments.contains("-testDistributionStep2") {
-                activeScreen = .distribution
-                appState.distributionStep = 2
-                if appState.currentEvaluation == nil {
-                    let defaultClass = appState.classes.first?.name ?? "3e1"
-                    let defaultClassId = appState.classes.first?.id
-                    let sampleScanURL = appState.storageManager.listLocalScansSync().first?.fileURL
-                    var mockEval = Evaluation(
-                        title: "Devoir_SVT_Genetique_3e3",
-                        date: Date(),
-                        className: defaultClass,
-                        maxScore: 20.0,
-                        pagesPerCopy: 2,
-                        isCatchUp: CommandLine.arguments.contains("-testCatchUp"),
-                        existingBackupFileName: nil,
-                        sourcePDFURL: sampleScanURL
+                Task {
+                    await CloudAccountStore.shared.activateProfile(
+                        chosen.id,
+                        using: appState,
+                        showTransitionOverlay: true
                     )
-                    if CommandLine.arguments.contains("-testAllIdentified") {
-                        mockEval.copies = [
-                            StudentCopy(index: 1, pageStart: 1, pageEnd: 2, studentId: 1, studentName: "BERNARD Lucas", grade: 16.5),
-                            StudentCopy(index: 2, pageStart: 3, pageEnd: 4, studentId: 2, studentName: "DUBOIS Chloé", grade: 14.0),
-                            StudentCopy(index: 3, pageStart: 5, pageEnd: 6, studentId: 3, studentName: "DURAND Thomas", grade: 18.0)
-                        ]
-                    } else if CommandLine.arguments.contains("-testPartialIdentified") {
-                        mockEval.copies = [
-                            StudentCopy(index: 1, pageStart: 1, pageEnd: 2, studentId: 1, studentName: "BERNARD Lucas", grade: 16.5),
-                            StudentCopy(index: 2, pageStart: 3, pageEnd: 4),
-                            StudentCopy(index: 3, pageStart: 5, pageEnd: 6)
-                        ]
-                    } else {
-                        mockEval.copies = [
-                            StudentCopy(index: 1, pageStart: 1, pageEnd: 2),
-                            StudentCopy(index: 2, pageStart: 3, pageEnd: 4),
-                            StudentCopy(index: 3, pageStart: 5, pageEnd: 6)
-                        ]
-                    }
-                    appState.currentEvaluation = mockEval
-                    appState.selectedClassId = defaultClassId
                 }
-            } else if CommandLine.arguments.contains("-testDistributionStep3") {
-                activeScreen = .distribution
-                appState.distributionStep = 3
-            } else if CommandLine.arguments.contains("-testDistribution") {
-                activeScreen = .distribution
-                if CommandLine.arguments.contains("-testMultipleTabs") && appState.openCorrectionScans.isEmpty {
-                    let scans = appState.storageManager.listLocalScansSync()
-                    for scan in scans.prefix(3) {
-                        if !appState.openCorrectionScans.contains(where: { $0.id == scan.id }) {
-                            appState.openCorrectionScans.append(scan)
-                        }
-                    }
-                }
-            } else if CommandLine.arguments.contains("-testCorrectionStudio") || CommandLine.arguments.contains("-testMultipleTabs") || CommandLine.arguments.contains("-testTwoTabs") {
+            }
+            Button("Annuler", role: .cancel) {
+                pendingSidebarCloudSwitch = nil
+            }
+        }
+        .task {
+            if !appState.pendingIncomingPDFURLs.isEmpty {
                 activeScreen = .mosaic
-            } else if CommandLine.arguments.contains("-testPortal") {
-                activeScreen = .portal
-            } else if CommandLine.arguments.contains("-testSettings") {
-                activeScreen = .settings
+                appState.activeCorrectionScan = nil
+                await appState.processPendingIncomingPDFsIfNeeded()
+            }
+        }
+        .onChange(of: appState.cloudTransitionToastRevision) { _, _ in
+            guard let msg = appState.cloudTransitionToastMessage else { return }
+            cloudToastTask?.cancel()
+            visibleCloudToast = msg
+            cloudToastTask = Task {
+                try? await Task.sleep(nanoseconds: 3_600_000_000)
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    if self.visibleCloudToast == msg {
+                        self.visibleCloudToast = nil
+                    }
+                }
+            }
+        }
+        .onChange(of: appState.pendingIncomingPDFURLs.count) { _, newCount in
+            guard newCount > 0 else { return }
+            incomingImportTask?.cancel()
+            incomingImportTask = Task {
+                // Regrouper plusieurs fichiers envoyés simultanément depuis le Finder / Dock
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    activeScreen = .mosaic
+                    appState.activeCorrectionScan = nil
+                }
+                await appState.processPendingIncomingPDFsIfNeeded()
             }
         }
     }
@@ -284,7 +289,33 @@ public struct MainSplitView: View {
 
     @ViewBuilder
     private var leadingToolbarItem: some View {
-        if activeScreen != .mosaic || appState.activeCorrectionScan != nil {
+        if activeScreen == .students && appState.showCSVImportSheet {
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    appState.showCSVImportSheet = false
+                }
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 32, height: 32)
+                    .contentShape(Circle())
+            }
+            .disabled(appState.isCSVImporting)
+            .help("Retour à la gestion des élèves")
+        } else if activeScreen == .settings && appState.showCloudCopyWizard {
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    appState.showCloudCopyWizard = false
+                }
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 32, height: 32)
+                    .contentShape(Circle())
+            }
+            .disabled(appState.isCloudCopying)
+            .help("Retour aux réglages")
+        } else if activeScreen != .mosaic || appState.activeCorrectionScan != nil {
             Button {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                     if activeScreen != .mosaic {
@@ -333,11 +364,11 @@ public struct MainSplitView: View {
         case .distribution:
             return ""
         case .students:
-            return appState.t(.studentsTitle)
+            return appState.showCSVImportSheet ? "" : appState.t(.studentsTitle)
         case .portal:
             return appState.t(.navPortal)
         case .settings:
-            return appState.t(.settingsTitle)
+            return appState.showCloudCopyWizard ? "" : appState.t(.settingsTitle)
         }
     }
 
@@ -347,6 +378,10 @@ public struct MainSplitView: View {
             return appState.activeCorrectionScan != nil
         case .distribution:
             return appState.isOnline
+        case .students:
+            return appState.showCSVImportSheet
+        case .settings:
+            return appState.showCloudCopyWizard
         default:
             return false
         }
@@ -365,6 +400,14 @@ public struct MainSplitView: View {
             if appState.isOnline {
                 distributionStepperToolbar(isCompact: false)
             }
+        case .students:
+            if appState.showCSVImportSheet {
+                csvImportStepperToolbar
+            }
+        case .settings:
+            if appState.showCloudCopyWizard {
+                cloudCopyStepperToolbar
+            }
         default:
             EmptyView()
         }
@@ -372,22 +415,31 @@ public struct MainSplitView: View {
 
     // MARK: - Toolbar Centre : Menu Titre Document d'Évaluation (Approche 1 Aperçu / Pages)
 
+    private var correctionMenuIdentity: String {
+        let activeKey = appState.activeCorrectionScan?.canonicalDocumentKey ?? "none"
+        let openKeys = appState.openCorrectionScans.map(\.canonicalDocumentKey).joined(separator: "|")
+        return "\(activeKey)#\(openKeys)"
+    }
+
     private func correctionDocumentTitleMenu(activeScan: StorageManager.ScanItem) -> some View {
         Menu {
             Section("Évaluations ouvertes (\(appState.openCorrectionScans.count))") {
                 ForEach(appState.openCorrectionScans) { scan in
                     Button {
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                            appState.activeCorrectionScan = scan
+                            if appState.activeCorrectionScan?.isSameDocument(as: scan) != true {
+                                appState.activeCorrectionScan = scan
+                            }
                             activeScreen = .mosaic
                             if isSidebarOpen {
                                 isSidebarOpen = false
                             }
                         }
                     } label: {
+                        let scanCompleted = appState.evaluationsMetadata[scan.rawFileName]?.isEffectivelyCompleted == true
                         HStack {
-                            Label(scan.cleanTitle, systemImage: scan.isCorrected ? "checkmark.seal.fill" : "doc.text.fill")
-                            if appState.activeCorrectionScan?.id == scan.id {
+                            Label(scan.cleanTitle, systemImage: scanCompleted ? "checkmark.seal.fill" : "doc.text.fill")
+                            if appState.activeCorrectionScan?.isSameDocument(as: scan) == true {
                                 Image(systemName: "checkmark")
                             }
                         }
@@ -398,7 +450,9 @@ public struct MainSplitView: View {
             Divider()
 
             Button(role: .destructive) {
-                closeCorrectionTab(activeScan)
+                if let currentActive = appState.activeCorrectionScan {
+                    closeCorrectionTab(currentActive)
+                }
             } label: {
                 Label("Fermer cette évaluation", systemImage: "xmark")
             }
@@ -425,9 +479,10 @@ public struct MainSplitView: View {
                 Label("Retour aux évaluations", systemImage: "doc.text")
             }
         } label: {
+            let activeCompleted = appState.evaluationsMetadata[activeScan.rawFileName]?.isEffectivelyCompleted == true
             HStack(spacing: 6) {
-                Image(systemName: activeScan.isCorrected ? "checkmark.seal.fill" : "doc.text.fill")
-                    .foregroundColor(activeScan.isCorrected ? Color(hex: "10B981") : .accentColor)
+                Image(systemName: activeCompleted ? "checkmark.seal.fill" : "doc.text.fill")
+                    .foregroundColor(activeCompleted ? Color(hex: "10B981") : .accentColor)
                 Text(activeScan.cleanTitle)
                     .fontWeight(.semibold)
                     .lineLimit(1)
@@ -436,29 +491,19 @@ public struct MainSplitView: View {
                     .foregroundColor(.secondary)
             }
         }
+        .id(correctionMenuIdentity)
         .help("Menu de l'évaluation : changer de copie ou fermer")
     }
 
     private func closeAllCorrectionTabs() {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-            appState.openCorrectionScans.removeAll()
-            appState.activeCorrectionScan = nil
+            appState.closeAllCorrectionTabs()
         }
     }
 
     private func closeCorrectionTab(_ scan: StorageManager.ScanItem) {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-            guard let idx = appState.openCorrectionScans.firstIndex(where: { $0.id == scan.id }) else { return }
-            appState.openCorrectionScans.remove(at: idx)
-
-            if appState.activeCorrectionScan?.id == scan.id {
-                if !appState.openCorrectionScans.isEmpty {
-                    let nextIndex = min(idx, appState.openCorrectionScans.count - 1)
-                    appState.activeCorrectionScan = appState.openCorrectionScans[nextIndex]
-                } else {
-                    appState.activeCorrectionScan = nil
-                }
-            }
+            appState.closeCorrectionTab(scan)
         }
     }
 
@@ -471,6 +516,17 @@ public struct MainSplitView: View {
             if appState.activeCorrectionScan != nil {
                 topTrailingHistoryToolbar
             } else {
+                if appState.isCheckingScansCloud || OfflineSyncEngine.shared.isSyncing {
+                    HStack(spacing: 5) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Synchro...")
+                            .font(.caption.weight(.medium))
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 8)
+                }
+
                 Button {
                     appState.showPDFImporter = true
                 } label: {
@@ -517,16 +573,112 @@ public struct MainSplitView: View {
                 .tint(Color(hex: "10B981"))
                 .disabled(!appState.canProceedDistributionStep1)
                 .help(appState.canProceedDistributionStep1 ? "Découper les copies et passer à l'identification" : "Complétez les informations requises pour continuer")
+            } else if appState.isOnline && appState.distributionStep == 2 {
+                Button {
+                    appState.proceedDistributionStep2Trigger += 1
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "paperplane.fill")
+                        Text("Envoyer")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color(hex: "10B981"))
+                .disabled(!appState.canProceedDistributionStep2)
+                .help(appState.canProceedDistributionStep2
+                      ? "Passer à l'envoi et la distribution des copies"
+                      : "Identifiez toutes les copies et résolvez les éventuels doublons pour continuer")
+            } else if appState.distributionStep == 3 && (appState.isOnline || appState.isDistributionCompletedStep3) {
+                Menu {
+                    Button {
+                        appState.triggerStep3CopyGrades += 1
+                    } label: {
+                        Label("Copier les notes", systemImage: "list.number")
+                    }
+
+                    Button {
+                        appState.triggerStep3CopyStudentsAndGrades += 1
+                    } label: {
+                        Label("Copier élèves + notes", systemImage: "tablecells")
+                    }
+
+                    Divider()
+
+                    Button {
+                        appState.triggerStep3ExportCSV += 1
+                    } label: {
+                        Label("Exporter en CSV…", systemImage: "doc.text")
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: appState.step3CopyFeedback != nil ? "checkmark.circle.fill" : "square.and.arrow.up")
+                        #if os(macOS)
+                        Text("Exporter les notes…")
+                        #endif
+                    }
+                    .foregroundStyle(appState.step3CopyFeedback != nil ? Color(hex: "10B981") : .primary)
+                    .accessibilityLabel("Exporter les notes")
+                }
+                .tint(.primary)
+                .help("Copier les notes en tableau riche (Notion, Excel, Numbers) ou exporter en CSV")
+
+                if appState.isDistributionCompletedStep3 && !appState.isDistributingStep3 {
+                    Button {
+                        appState.currentEvaluation = nil
+                        appState.distributionStep = 1
+                        appState.canDistributeStep3 = false
+                        appState.isDistributionCompletedStep3 = false
+                        appState.step3CopyFeedback = nil
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                            activeScreen = .mosaic
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.circle.fill")
+                            Text("Fermer")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color(hex: "10B981"))
+                    .help("Fermer et revenir à la mosaïque des évaluations")
+                } else {
+                    Button {
+                        appState.triggerDistributeStep3 += 1
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: appState.isDistributingStep3 ? "arrow.triangle.2.circlepath" : "icloud.and.arrow.up.fill")
+                            #if os(macOS)
+                            Text(appState.isDistributingStep3 ? "Envoi…" : "Distribuer les copies")
+                            #else
+                            Text(appState.isDistributingStep3 ? "Envoi…" : "Distribuer")
+                            #endif
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color(hex: "10B981"))
+                    .disabled(!appState.canDistributeStep3 || appState.isDistributingStep3)
+                    .help(appState.isDistributingStep3
+                          ? "Distribution en cours…"
+                          : "Distribuer les copies dans les dossiers cloud des élèves")
+                }
             }
 
         case .students:
-            studentsActionToolbar
+            if appState.showCSVImportSheet {
+                csvImportTrailingToolbar
+            } else {
+                studentsActionToolbar
+            }
 
         case .portal:
             portalActionToolbar
 
         case .settings:
-            EmptyView()
+            if appState.showCloudCopyWizard {
+                cloudCopyTrailingToolbar
+            }
         }
     }
 
@@ -554,14 +706,249 @@ public struct MainSplitView: View {
 
     // MARK: - Center Toolbar : Stepper Flottant de Distribution
 
+    private var distributionStepperBinding: Binding<Int> {
+        Binding(
+            get: { appState.distributionStep },
+            set: { newStep in
+                guard !appState.isDistributingStep3,
+                      !appState.isDistributionCompletedStep3,
+                      newStep != appState.distributionStep else { return }
+                let hasCopies = !(appState.currentEvaluation?.copies.isEmpty ?? true)
+                switch newStep {
+                case 1:
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        appState.distributionStep = 1
+                    }
+                case 2:
+                    if appState.distributionStep == 1 {
+                        if appState.canProceedDistributionStep1 {
+                            appState.proceedDistributionStep1Trigger += 1
+                        }
+                    } else if hasCopies {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                            appState.distributionStep = 2
+                        }
+                    }
+                case 3:
+                    if appState.distributionStep == 2 && appState.canProceedDistributionStep2 {
+                        appState.proceedDistributionStep2Trigger += 1
+                    }
+                default:
+                    break
+                }
+            }
+        )
+    }
+
     private func distributionStepperToolbar(isCompact: Bool) -> some View {
-        Picker("Étape", selection: $appState.distributionStep) {
+        Picker("Étape", selection: distributionStepperBinding) {
             Text(isCompact ? "1. Fichier" : "1. Chargement").tag(1)
             Text(isCompact ? "2. Élèves" : "2. Identification").tag(2)
             Text("3. Envoi").tag(3)
         }
         .pickerStyle(.segmented)
         .fixedSize()
+    }
+
+    // MARK: - Toolbar Import CSV (Inline Liquid Glass)
+
+    private var csvImportStepperBinding: Binding<Int> {
+        Binding(
+            get: { appState.csvImportStep },
+            set: { newStep in
+                guard !appState.isCSVImporting, newStep != appState.csvImportStep else { return }
+                switch newStep {
+                case 1:
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        appState.csvImportStep = 1
+                    }
+                case 2:
+                    if appState.csvImportHasData {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                            appState.csvImportStep = 2
+                        }
+                    }
+                case 3:
+                    if appState.csvImportHasData && appState.csvImportStep2Valid {
+                        appState.triggerCSVImportNextStep += 1
+                    }
+                default:
+                    break
+                }
+            }
+        )
+    }
+
+    private var csvImportStepperToolbar: some View {
+        Picker("Étape", selection: csvImportStepperBinding) {
+            Text("1. Fichier").tag(1)
+            Text("2. Colonnes").tag(2)
+            Text("3. Élèves").tag(3)
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private var csvImportTrailingToolbar: some View {
+        switch appState.csvImportStep {
+        case 2:
+            Button {
+                appState.triggerCSVImportNextStep += 1
+            } label: {
+                HStack(spacing: 6) {
+                    #if os(macOS)
+                    Text("Sélectionner les élèves")
+                    #else
+                    Text("Suivant")
+                    #endif
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color(hex: "10B981"))
+            .disabled(!appState.csvImportStep2Valid)
+            .help(appState.csvImportStep2Valid
+                  ? "Passer à la vérification des élèves"
+                  : "Identifiez au moins le Nom et la Classe pour continuer")
+        case 3:
+            Button {
+                appState.triggerCSVImportExecute += 1
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: appState.isCSVImporting ? "arrow.triangle.2.circlepath" : "person.badge.plus")
+                    Text(appState.csvImportSelectedCount > 0 ? "Importer (\(appState.csvImportSelectedCount))" : "Importer")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color(hex: "10B981"))
+            .disabled(appState.csvImportSelectedCount == 0 || appState.isCSVImporting)
+            .help("Importer les élèves sélectionnés et créer leurs dossiers Cloud")
+        default:
+            EmptyView()
+        }
+    }
+
+    // MARK: - Toolbar Copie entre deux Clouds (Inline Liquid Glass)
+
+    private var cloudCopyStepperBinding: Binding<Int> {
+        Binding(
+            get: { appState.cloudCopyStep },
+            set: { newStep in
+                guard !appState.isCloudCopying,
+                      !appState.isCloudCopyCompleted,
+                      newStep != appState.cloudCopyStep else { return }
+                switch newStep {
+                case 1:
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        appState.cloudCopyStep = 1
+                    }
+                case 2:
+                    if appState.cloudCopySourceValid {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                            appState.cloudCopyStep = 2
+                        }
+                    }
+                case 3:
+                    if appState.cloudCopyTargetValid {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                            appState.cloudCopyStep = 3
+                        }
+                    }
+                case 4:
+                    if appState.cloudCopyStep == 3 && appState.cloudCopyContentValid {
+                        appState.triggerCloudCopyExecute += 1
+                    }
+                default:
+                    break
+                }
+            }
+        )
+    }
+
+    private var cloudCopyStepperToolbar: some View {
+        Picker("Étape", selection: cloudCopyStepperBinding) {
+            Text("1. Source").tag(1)
+            Text("2. Destination").tag(2)
+            Text("3. Contenu").tag(3)
+            Text("4. Copie").tag(4)
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private var cloudCopyTrailingToolbar: some View {
+        switch appState.cloudCopyStep {
+        case 1:
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    appState.cloudCopyStep = 2
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text("Suivant")
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.blue)
+            .disabled(!appState.cloudCopySourceValid)
+            .help("Choisir le Cloud de destination")
+        case 2:
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    appState.cloudCopyStep = 3
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text("Suivant")
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.blue)
+            .disabled(!appState.cloudCopyTargetValid)
+            .help(appState.cloudCopyTargetValid
+                  ? "Choisir le contenu à copier"
+                  : "Sélectionnez un Cloud de destination différent de la source")
+        case 3:
+            Button {
+                appState.triggerCloudCopyExecute += 1
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "doc.on.doc.fill")
+                    Text("Lancer la copie")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color(hex: "10B981"))
+            .disabled(!appState.cloudCopyContentValid || appState.isCloudCopying)
+            .help(appState.cloudCopyContentValid
+                  ? "Démarrer la copie vers la destination"
+                  : "Confirmez le remplacement des données existantes pour continuer")
+        case 4:
+            if appState.isCloudCopyCompleted {
+                Button {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        appState.showCloudCopyWizard = false
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("Terminer")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color(hex: "10B981"))
+            }
+        default:
+            EmptyView()
+        }
     }
 
     // MARK: - Actions Gestion des Élèves (Modale)
@@ -674,55 +1061,6 @@ public struct MainSplitView: View {
 
             // Liste de navigation
             VStack(alignment: .leading, spacing: 18) {
-                // Section Cœur Enseignant
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(appState.t(.navCorrectionFlow).uppercased())
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.secondary.opacity(0.8))
-                        .padding(.horizontal, 8)
-
-                    sidebarActionRow(
-                        icon: "doc.text.fill",
-                        tintColor: Color(red: 0.15, green: 0.45, blue: 1.0),
-                        title: "Évaluations",
-                        isSelected: activeScreen == .mosaic && appState.activeCorrectionScan == nil
-                    ) {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                            activeScreen = .mosaic
-                            appState.activeCorrectionScan = nil
-                            isSidebarOpen = false
-                        }
-                    }
-
-                    if let activeScan = appState.activeCorrectionScan {
-                        sidebarActionRow(
-                            icon: "pencil.and.outline",
-                            tintColor: Color(red: 0.15, green: 0.45, blue: 1.0),
-                            title: "Correction en cours",
-                            badgeText: activeScan.cleanTitle,
-                            isSelected: activeScreen == .mosaic && appState.activeCorrectionScan != nil
-                        ) {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                                activeScreen = .mosaic
-                                isSidebarOpen = false
-                            }
-                        }
-                    }
-
-                    sidebarActionRow(
-                        icon: "paperplane.fill",
-                        tintColor: Color(red: 0.05, green: 0.72, blue: 0.55),
-                        title: appState.t(.tabDistribution),
-                        isSelected: activeScreen == .distribution,
-                        isAvailable: appState.isOnline
-                    ) {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                            activeScreen = .distribution
-                            isSidebarOpen = false
-                        }
-                    }
-                }
-
                 // Section Administration Scolaire
                 VStack(alignment: .leading, spacing: 4) {
                     Text(appState.t(.navSchoolAdmin).uppercased())
@@ -873,86 +1211,188 @@ public struct MainSplitView: View {
         .disabled(!isAvailable)
     }
 
-    // MARK: - Bloc d'information et d'actions Cloud (Sidebar)
+    // MARK: - Sélecteur d'espace Cloud (Sidebar)
 
     private var sidebarCloudSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // Ligne 1 : Fournisseur et statut de connexion
-            HStack(spacing: 8) {
-                Image(systemName: !appState.isOnline ? "bolt.slash.fill" : appState.storageManager.activeProvider.providerType.iconName)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(!appState.isOnline ? .orange : .accentColor)
+        let store = CloudAccountStore.shared
+        let connected = store.connectedProfiles
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(!appState.isOnline ? "Mode Hors-ligne" : appState.storageManager.activeProvider.providerType.displayName)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.primary)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text("ESPACE CLOUD")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.secondary.opacity(0.8))
 
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(!appState.isOnline ? Color.orange : (appState.storageManager.activeProvider.isConnected ? Color.green : Color.orange))
-                            .frame(width: 6, height: 6)
-                        Text(!appState.isOnline ? "Non connecté" : (appState.storageManager.activeProvider.isConnected ? "Connecté & synchronisé" : "Connexion en cours"))
-                            .font(.system(size: 10.5))
-                            .foregroundColor(.secondary)
-                    }
+                if appState.isCheckingScansCloud || OfflineSyncEngine.shared.isSyncing {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else if !appState.isOnline {
+                    Image(systemName: "bolt.slash.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(.orange)
                 }
 
                 Spacer()
 
-                Button {
-                    Task { await appState.loadInitialData() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.secondary)
+                if appState.isOnline && appState.storageManager.activeProvider.isConnected {
+                    Button {
+                        Task { await appState.refreshScans(forceCloud: true) }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Recharger les données du Cloud")
                 }
-                .buttonStyle(.plain)
-                .help("Recharger les données du Cloud")
-            }
-
-            // Ligne 2 : Dossier Source
-            HStack(spacing: 6) {
-                Image(systemName: "folder")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                Text(activeRootPath)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.04))
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
-            // Ligne 3 : Boutons d'action Cloud natifs
-            HStack(spacing: 8) {
+            if connected.isEmpty {
                 Button {
-                    showFolderPicker = true
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        activeScreen = .settings
+                        isSidebarOpen = false
+                    }
                 } label: {
-                    Label("Dossier", systemImage: "folder.badge.gearshape")
-                        .font(.system(size: 11, weight: .medium))
-                        .frame(maxWidth: .infinity)
+                    HStack(spacing: 10) {
+                        Image(systemName: "icloud.slash")
+                            .font(.system(size: 15))
+                            .foregroundColor(.orange)
+                        Text("Configurer un Cloud…")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.plain)
+            } else {
+                VStack(spacing: 4) {
+                    ForEach(connected) { profile in
+                        let isSelected = (store.activeProfileID == profile.id)
+                        Button {
+                            guard !isSelected else { return }
+                            pendingSidebarCloudSwitch = profile
+                        } label: {
+                            HStack(spacing: 10) {
+                                CloudBrandIconView(
+                                    type: profile.providerType,
+                                    size: 18,
+                                    isSelected: false
+                                )
 
-                Button {
-                    showCloudSetupSheet = true
-                } label: {
-                    Label("Compte", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 11, weight: .medium))
-                        .frame(maxWidth: .infinity)
+                                Text(profile.effectiveLabel)
+                                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                                    .foregroundColor(.primary)
+                                    .lineLimit(1)
+
+                                Spacer()
+
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 15))
+                                    .foregroundColor(isSelected ? .accentColor : .secondary.opacity(0.45))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.clear)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(isSelected ? Color.accentColor.opacity(0.28) : Color.primary.opacity(0.06), lineWidth: 1)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
             }
         }
-        .padding(10)
-        .background(Color.primary.opacity(0.04))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    // MARK: - Overlay Plein Écran de Transition Cloud
+
+    private var cloudTransitionOverlay: some View {
+        ZStack {
+            LiquidGlassBackground()
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .ignoresSafeArea()
+
+            VStack(spacing: 20) {
+                ZStack {
+                    Circle()
+                        .fill(Color.primary.opacity(0.05))
+                        .frame(width: 92, height: 92)
+                    CloudBrandIconView(type: appState.cloudTransitionProviderType, size: 46, isSelected: false)
+                }
+
+                VStack(spacing: 6) {
+                    Text(appState.cloudTransitionTitle)
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundColor(.primary)
+                        .multilineTextAlignment(.center)
+
+                    if !appState.cloudTransitionSubtitle.isEmpty {
+                        Text(appState.cloudTransitionSubtitle)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+
+                VStack(spacing: 8) {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.primary.opacity(0.10))
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color(hex: "0284C7"), Color(hex: "38BDF8")],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(0, geo.size.width * CGFloat(min(1.0, max(0.0, appState.cloudTransitionProgress)))))
+                                .animation(.easeOut(duration: 0.25), value: appState.cloudTransitionProgress)
+                        }
+                    }
+                    .frame(width: 300, height: 8)
+
+                    HStack {
+                        Text(appState.cloudTransitionStepLabel)
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+
+                        Spacer()
+
+                        Text("\(Int(min(1.0, max(0.0, appState.cloudTransitionProgress)) * 100)) %")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundColor(Color(hex: "0284C7"))
+                    }
+                    .frame(width: 300)
+                }
+            }
+            .padding(32)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(Color.primary.opacity(0.12), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.18), radius: 28, y: 10)
+            .padding(24)
+        }
+        .contentShape(Rectangle())
     }
 }

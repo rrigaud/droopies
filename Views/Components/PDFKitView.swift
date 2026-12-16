@@ -96,7 +96,20 @@ public struct PDFKitView: UIViewRepresentable {
 
     public func updateUIView(_ pdfView: PDFView, context: Context) {
         if pdfView.document !== document {
-            pdfView.document = document
+            let targetDoc = document
+            let targetIndex = currentPageIndex
+            let targetAutoScales = autoScales
+            DispatchQueue.main.async {
+                if pdfView.document !== targetDoc {
+                    pdfView.document = targetDoc
+                }
+                pdfView.autoScales = targetAutoScales
+                if let doc = targetDoc, targetIndex >= 0, targetIndex < doc.pageCount,
+                   let targetPage = doc.page(at: targetIndex), pdfView.currentPage != targetPage {
+                    pdfView.go(to: targetPage)
+                }
+            }
+            return
         }
         pdfView.autoScales = autoScales
 
@@ -128,7 +141,12 @@ public struct PDFContinuousPreviewView: UIViewRepresentable {
 
     public func updateUIView(_ pdfView: PDFView, context: Context) {
         if pdfView.document !== document {
-            pdfView.document = document
+            let targetDoc = document
+            DispatchQueue.main.async {
+                if pdfView.document !== targetDoc {
+                    pdfView.document = targetDoc
+                }
+            }
         }
     }
 }

@@ -3,7 +3,11 @@
 //  Dropies
 //
 //  Étape 2 du flux de Distribution : Découpage intelligent et identification des copies.
-//  Supporte la saisie rapide au clavier (Mac) et les sélecteurs natifs tactiles (iPad).
+//  - Barre de progression pleine largeur + bouton Envoyer dans la toolbar native (HIG)
+//  - Split 50 / 50 paysage :
+//      * Gauche : Aperçu PDF fixe (haut de copie / page entière) + grille des copies (doublons en rouge)
+//      * Droite (iPad tactile / souris) : 3 colonnes alphabétiques (↓) puis clavier de notes adaptatif + chips barème + pavé > 40
+//      * Droite (Mac clavier) : ligne Nom | Note | Lier + liste filtrée permanente navigable au clavier (↑ ↓ Entrée)
 //
 
 import SwiftUI
@@ -23,28 +27,43 @@ public struct Step3IdentificationView: View {
     @State private var eligibleStudents: [Student] = []
     @State private var isLoadingEligibleStudents: Bool = false
 
-    // MARK: - États de Saisie (Élève & Note)
+    // MARK: - Cache PDF Source
+    @State private var cachedSourceURL: URL? = nil
+    @State private var cachedSourcePDF: PDFDocument? = nil
+    @State private var displayedCopyDocument: PDFDocument? = nil
+    @State private var showFullPagePreview: Bool = false
+
+    // MARK: - États Communs Élève & Note
     @State private var selectedStudentId: Int? = nil
-    @State private var selectedGrade: Double? = nil
+
+    // MARK: - Mode iPad Tactile (Cascade Élève -> Note)
+    private enum TouchPhase {
+        case student
+        case grade
+    }
+    @State private var touchPhase: TouchPhase = .student
+    @State private var allowHalfPoints: Bool = true
+    @State private var customScales: [Int] = []
+    @State private var showAddScalePopover: Bool = false
+    @State private var newScaleInput: String = ""
+    @State private var keypadBuffer: String = ""
+
+    // MARK: - Mode Mac Clavier (Ligne Nom | Note | Lier + Liste Filtrée Permanente)
     @State private var studentSearchText: String = ""
     @State private var gradeText: String = ""
-    @State private var isShowingSuggestions: Bool = false
+    @State private var highlightedStudentIndex: Int = 0
 
-    // MARK: - Focus pour le flux clavier Mac
     private enum InputField: Hashable {
         case student
         case grade
     }
     @FocusState private var focusedField: InputField?
 
-    // MARK: - Mode Mac vs iPad
+    // MARK: - Mode de saisie (Clavier vs Souris / Tactile)
     #if os(macOS)
-    private var isMac: Bool { true }
+    @State private var isKeyboardMode: Bool = true
     #else
-    @State private var forceMacMode: Bool = CommandLine.arguments.contains("-testMacMode")
-    private var isMac: Bool {
-        UIDevice.current.userInterfaceIdiom == .mac || forceMacMode
-    }
+    @State private var isKeyboardMode: Bool = false
     #endif
 
     public init(appState: AppState, currentStep: Binding<Int>) {
@@ -52,7 +71,7 @@ public struct Step3IdentificationView: View {
         self._currentStep = currentStep
     }
 
-    // MARK: - Données de l'évaluation
+    // MARK: - Données Calculées de l'Évaluation
 
     private var evaluation: Evaluation? {
         appState.currentEvaluation
@@ -62,689 +81,1349 @@ public struct Step3IdentificationView: View {
         evaluation?.copies ?? []
     }
 
+    private var activeMaxScoreInt: Int {
+        max(1, Int((evaluation?.maxScore ?? 20.0).rounded()))
+    }
+
     private var activeClassStudents: [Student] {
         appState.studentsInSelectedClass
     }
 
-    /// Liste des élèves sélectionnables (avec repli de test)
+    /// Élèves disponibles triés alphabétiquement (A → Z)
     private var selectableStudents: [Student] {
+        let base: [Student]
         if evaluation?.isCatchUp == true, !eligibleStudents.isEmpty {
-            return eligibleStudents
+            base = eligibleStudents
+        } else {
+            base = activeClassStudents
         }
-        if !activeClassStudents.isEmpty {
-            return activeClassStudents
+        return base.sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
-        return [
-            Student(id: 1, name: "BERNARD Lucas", classe: "3e1"),
-            Student(id: 2, name: "DUBOIS Chloé", classe: "3e1"),
-            Student(id: 3, name: "DURAND Thomas", classe: "3e1"),
-            Student(id: 4, name: "LEROY Manon", classe: "3e1"),
-            Student(id: 5, name: "MOREAU Hugo", classe: "3e1"),
-            Student(id: 6, name: "PETIT Emma", classe: "3e1"),
-            Student(id: 7, name: "ROUX Maxime", classe: "3e1")
-        ]
     }
 
-    /// Copie actuellement sélectionnée
     private var selectedCopy: StudentCopy? {
         guard selectedCopyIndex >= 0, selectedCopyIndex < copies.count else { return nil }
         return copies[selectedCopyIndex]
     }
 
-    // MARK: - Copies Filtrées (Non identifiées vs Identifiées)
-
-    private var unidentifiedCopies: [StudentCopy] {
-        copies.filter { !$0.isIdentified && !$0.isAbsent }
+    /// Copie groupées par élève pour détection directe des doublons
+    private var copiesByStudentId: [Int: [StudentCopy]] {
+        var dict: [Int: [StudentCopy]] = [:]
+        for copy in copies where copy.isIdentified {
+            if let sid = copy.studentId {
+                dict[sid, default: []].append(copy)
+            }
+        }
+        return dict
     }
 
-    private var identifiedCopies: [StudentCopy] {
-        copies.filter { $0.isIdentified || $0.isAbsent }
+    private var duplicateStudentIds: Set<Int> {
+        Set(copiesByStudentId.compactMap { $0.value.count > 1 ? $0.key : nil })
     }
 
-    private var remainingCopiesCount: Int {
-        unidentifiedCopies.count
+    private var duplicateCopiesCount: Int {
+        copies.filter { copy in
+            guard copy.isIdentified, let sid = copy.studentId else { return false }
+            return duplicateStudentIds.contains(sid)
+        }.count
+    }
+
+    private var identifiedCount: Int {
+        copies.filter { $0.isIdentified || $0.isAbsent }.count
     }
 
     private var isReadyToDistribute: Bool {
-        !copies.isEmpty && remainingCopiesCount == 0
+        !copies.isEmpty
+            && copies.allSatisfy { $0.isIdentified || $0.isAbsent }
+            && duplicateStudentIds.isEmpty
     }
 
     private var progressFraction: Double {
         guard !copies.isEmpty else { return 0.0 }
-        return Double(identifiedCopies.count) / Double(copies.count)
+        return Double(identifiedCount) / Double(copies.count)
     }
 
-    // MARK: - Filtrage Mac en temps réel (dès 3 caractères)
+    /// Liste des barèmes disponibles (chips)
+    private var availableScales: [Int] {
+        var set = Set([5, 10, 20, 30, 40])
+        set.insert(activeMaxScoreInt)
+        for custom in customScales where custom >= 1 {
+            set.insert(custom)
+        }
+        return set.sorted()
+    }
 
-    private var filteredStudents: [Student] {
-        let query = studentSearchText.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        guard query.count >= 3 else { return [] }
-        return selectableStudents.filter { st in
-            let stName = st.name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-            return stName.contains(query)
+    /// Filtrage temps réel Mac : si un élève est déjà sélectionné ou le champ est vide, on montre toute la classe A→Z
+    private var isFilteringMac: Bool {
+        if selectedStudentId != nil {
+            return false
+        }
+        return !studentSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var filteredStudentsMac: [Student] {
+        guard isFilteringMac else { return selectableStudents }
+        let query = studentSearchText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+
+        return selectableStudents.filter { student in
+            let normalized = student.name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            return normalized.contains(query)
         }
     }
 
     // MARK: - Corps Principal
 
     public var body: some View {
-        VStack(spacing: 0) {
-            // MARK: - 1. Barre d'outils supérieure
-            topToolbar
+        VStack(spacing: 10) {
+            // 1. Grande ProgressBar pleine largeur (avec statut doublons)
+            fullWidthProgressBar
+                .padding(.horizontal, 14)
 
-            Divider()
-
-            // MARK: - 2. Poste de travail divisé 60% / 40%
+            // 2. Poste 50 / 50
             GeometryReader { geo in
-                let availableWidth = max(0, geo.size.width - 24)
-                let leftWidth = availableWidth * 0.60
-                let rightWidth = availableWidth * 0.40
+                let horizontalPad: CGFloat = 14
+                let spacing: CGFloat = 14
+                let usableWidth = max(0, geo.size.width - horizontalPad * 2 - spacing)
+                let colWidth = usableWidth * 0.50
 
-                HStack(alignment: .top, spacing: 14) {
-                    // Gauche (60%) : Preview PDF de la copie sélectionnée
-                    pdfPreviewBlock
-                        .frame(width: leftWidth)
-                        .frame(maxHeight: .infinity)
-
-                    // Droite (40%) : Deux blocs superposés
+                HStack(alignment: .top, spacing: spacing) {
+                    // COLONNE GAUCHE (50 %) : Aperçu PDF fixe + Grille des copies
                     VStack(spacing: 12) {
-                        // Bloc 1 : Identification de la copie (sur une ligne)
-                        identificationCard
-
-                        // Bloc 2 : Liste des copies (non identifiées en haut, identifiées au-dessous)
-                        copiesListCard
+                        pdfPreviewCard(availableHeight: geo.size.height)
+                        copiesGridCard
                             .frame(maxHeight: .infinity)
                     }
-                    .frame(width: rightWidth)
-                    .frame(maxHeight: .infinity)
+                    .frame(width: colWidth, height: geo.size.height)
+
+                    // COLONNE DROITE (50 %) : Interface adaptée Mac (clavier) vs iPad (tactile)
+                    rightIdentificationCard
+                        .frame(width: colWidth, height: geo.size.height)
                 }
-                .padding(12)
+                .padding(.horizontal, horizontalPad)
             }
+            .padding(.bottom, 12)
         }
+        .padding(.top, 4)
         .task {
+            syncToolbarProceedState()
+            if let firstPending = copies.firstIndex(where: { !$0.isIdentified && !$0.isAbsent }) {
+                selectedCopyIndex = firstPending
+            }
+            refreshDisplayedCopyDocument()
+            await loadSourcePDFIfNeeded()
             await computeEligibleStudents()
             loadCurrentCopyIntoInputs()
+            if isKeyboardMode {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    focusedField = .student
+                }
+            }
+        }
+        .onChange(of: evaluation?.sourcePDFURL) { _, _ in
+            Task { await loadSourcePDFIfNeeded() }
         }
         .onChange(of: selectedCopyIndex) { _, _ in
+            refreshDisplayedCopyDocument()
             loadCurrentCopyIntoInputs()
         }
-    }
-
-    // MARK: - Composant : Barre d'outils supérieure
-
-    private var topToolbar: some View {
-        HStack(spacing: 16) {
-            // Bouton retour à gauche
-            Button {
-                currentStep = 1
-            } label: {
-                Label("Chargement des copies", systemImage: "arrow.left")
-                    .font(.system(size: 13, weight: .medium))
-            }
-            .buttonStyle(.plain)
-            .foregroundColor(.secondary)
-
-            Divider().frame(height: 20)
-
-            // Grande ProgressBar au centre
-            identificationProgressBar
-
-            // Bouton Distribution à droite
-            distributionActionButton
+        .onChange(of: isReadyToDistribute) { _, _ in
+            syncToolbarProceedState()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
-    }
-
-    // MARK: - Grande ProgressBar
-
-    private var identificationProgressBar: some View {
-        HStack(spacing: 12) {
-            GeometryReader { barGeo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.primary.opacity(0.08))
-                        .frame(height: 8)
-
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: isReadyToDistribute
-                                    ? [Color(hex: "10B981"), Color(hex: "059669")]
-                                    : [Color(hex: "0284C7"), Color(hex: "0EA5E9")],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: max(0, barGeo.size.width * CGFloat(progressFraction)), height: 8)
-                        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: progressFraction)
-                }
-                .frame(height: 8)
-                .frame(maxHeight: .infinity, alignment: .center)
-            }
-            .frame(height: 14)
-
-            Text("\(identifiedCopies.count)/\(copies.count) identifiée\(identifiedCopies.count > 1 ? "s" : "")")
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundColor(.secondary)
-                .fixedSize()
+        .onChange(of: copies.count) { _, _ in
+            syncToolbarProceedState()
+            refreshDisplayedCopyDocument()
         }
-        .frame(maxWidth: .infinity)
+        .onChange(of: appState.proceedDistributionStep2Trigger) { _, _ in
+            guard isReadyToDistribute else { return }
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                currentStep = 3
+            }
+        }
+        .onAppear {
+            syncToolbarProceedState()
+        }
+        .onDisappear {
+            appState.canProceedDistributionStep2 = false
+        }
     }
 
-    // MARK: - Bouton d'Action Distribution
+    private func syncToolbarProceedState() {
+        appState.canProceedDistributionStep2 = isReadyToDistribute
+    }
 
-    private var distributionActionButton: some View {
-        Group {
-            if isReadyToDistribute {
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        currentStep = 3
-                    }
-                } label: {
-                    Label("Distribution ➔", systemImage: "paperplane.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                .buttonStyle(VibrantGradientButtonStyle(gradient: .electricBlue, isCompact: true))
-            } else {
-                Button {} label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "doc.badge.ellipsis")
-                            .font(.system(size: 12))
-                        Text("\(remainingCopiesCount) copie\(remainingCopiesCount > 1 ? "s" : "") restante\(remainingCopiesCount > 1 ? "s" : "")...")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(Color.primary.opacity(0.05))
-                    .foregroundColor(.secondary)
-                    .clipShape(Capsule())
+    // MARK: - 1. Grande ProgressBar Pleine Largeur
+
+    private var fullWidthProgressBar: some View {
+        let hasDup = !duplicateStudentIds.isEmpty
+        let fillColors: [Color] = hasDup
+            ? [Color.red.opacity(0.45), Color.red.opacity(0.60)]
+            : isReadyToDistribute
+                ? [Color(hex: "10B981").opacity(0.82), Color(hex: "059669")]
+                : [Color(hex: "0284C7").opacity(0.45), Color(hex: "0EA5E9").opacity(0.60)]
+
+        let statusText: String = {
+            if copies.isEmpty {
+                return "Aucune copie"
+            }
+            if hasDup {
+                return "\(identifiedCount) / \(copies.count) identifiées • \(duplicateStudentIds.count) élève\(duplicateStudentIds.count > 1 ? "s" : "") en doublon rouge"
+            }
+            return "\(identifiedCount) / \(copies.count) identifiée\(identifiedCount > 1 ? "s" : "")"
+        }()
+
+        return GeometryReader { barGeo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.06))
                     .overlay(
-                        Capsule().stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                        Capsule()
+                            .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
                     )
+
+                Capsule()
+                    .fill(LinearGradient(colors: fillColors, startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(0, barGeo.size.width * CGFloat(progressFraction)))
+                    .animation(.spring(response: 0.35, dampingFraction: 0.82), value: progressFraction)
+
+                Text(statusText)
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundColor(isReadyToDistribute && !hasDup ? .white : .primary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+        }
+        .frame(height: 30)
+    }
+
+    // MARK: - 2A. Colonne Gauche : Aperçu PDF de la Copie
+
+    private func pdfPreviewCard(availableHeight: CGFloat) -> some View {
+        let previewHeight: CGFloat = showFullPagePreview
+            ? max(280, min(430, availableHeight * 0.56))
+            : max(185, min(250, availableHeight * 0.37))
+
+        let copy = selectedCopy
+        let isDup: Bool = {
+            guard let copy, copy.isIdentified, let sid = copy.studentId else { return false }
+            return duplicateStudentIds.contains(sid)
+        }()
+
+        return VStack(spacing: 0) {
+            // En-tête de l'aperçu PDF
+            HStack(spacing: 6) {
+                Button {
+                    if selectedCopyIndex > 0 { selectedCopyIndex -= 1 }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 24, height: 24)
+                        .background(Color.primary.opacity(0.06))
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .disabled(true)
-            }
-        }
-    }
+                .disabled(selectedCopyIndex <= 0)
 
-    // MARK: - Bloc Gauche (60%) : Prévisualisation PDF (100% de la largeur)
+                if let copy {
+                    Text("Copie \(copy.index)/\(copies.count)")
+                        .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
 
-    private var pdfPreviewBlock: some View {
-        VStack(spacing: 0) {
-            // En-tête de l'aperçu
-            HStack(spacing: 8) {
-                Image(systemName: "doc.text.magnifyingglass")
-                    .foregroundColor(.blue)
-                    .font(.system(size: 13))
-
-                if let copy = selectedCopy {
-                    Text("Aperçu : Copie \(copy.index)")
-                        .font(.system(size: 13, weight: .semibold))
-
-                    Text("•  Pages \(copy.pageStart) à \(copy.pageEnd)")
-                        .font(.system(size: 12))
+                    Text("p.\(copy.pageStart)–\(copy.pageEnd)")
+                        .font(.system(size: 11))
                         .foregroundColor(.secondary)
-
-                    if copy.isIdentified {
-                        Text("(\(copy.studentName))")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.green)
-                    }
-                } else {
-                    Text("Aperçu de la copie")
-                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
-                Spacer()
+                Button {
+                    if selectedCopyIndex < copies.count - 1 { selectedCopyIndex += 1 }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 24, height: 24)
+                        .background(Color.primary.opacity(0.06))
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedCopyIndex >= copies.count - 1)
+
+                Spacer(minLength: 4)
+
+                // Badge statut copie courante
+                if let copy {
+                    if isDup {
+                        Text("Doublon : \(copy.studentName)\(copy.grade.map { " (\($0.formattedGrade))" } ?? "")")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.red)
+                            .clipShape(Capsule())
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    } else if copy.isIdentified {
+                        Text("\(copy.studentName)\(copy.grade.map { " • \($0.formattedGrade)" } ?? "")")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundColor(Color(hex: "059669"))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color(hex: "10B981").opacity(0.15))
+                            .clipShape(Capsule())
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    } else if copy.isAbsent {
+                        Text("Absent")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.red)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.red.opacity(0.12))
+                            .clipShape(Capsule())
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    } else {
+                        Text("À faire")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.orange)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.orange.opacity(0.14))
+                            .clipShape(Capsule())
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+
+                    if copy.isIdentified || copy.isAbsent {
+                        Button {
+                            clearCurrentCopyAssignment()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 14))
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Effacer l'identification de cette copie")
+                    }
+                }
+
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        showFullPagePreview.toggle()
+                    }
+                } label: {
+                    Text(showFullPagePreview ? "Haut" : "Page")
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.primary.opacity(0.06))
+                        .clipShape(Capsule())
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .buttonStyle(.plain)
+                .help(showFullPagePreview ? "Afficher uniquement le haut de la copie" : "Agrandir l'aperçu de la page")
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(Color.primary.opacity(0.035))
 
             Divider()
 
-            // Rendu PDF prenant 100% de la largeur
-            if let doc = documentForSelectedCopy() {
+            if let doc = displayedCopyDocument {
                 PDFContinuousPreviewView(document: doc)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.primary.opacity(0.02))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: previewHeight)
+                    .background(Color.primary.opacity(0.015))
             } else {
-                VStack(spacing: 12) {
+                VStack(spacing: 8) {
                     Image(systemName: "doc.viewfinder")
-                        .font(.system(size: 44))
+                        .font(.system(size: 34))
                         .foregroundColor(.secondary)
-                    Text("Aucun document chargé pour la prévisualisation")
-                        .font(.subheadline)
+                    Text("Aperçu de la copie indisponible")
+                        .font(.caption)
                         .foregroundColor(.secondary)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.primary.opacity(0.02))
+                .frame(maxWidth: .infinity)
+                .frame(height: previewHeight)
             }
         }
-        .background(Color.primary.opacity(0.035))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.primary.opacity(0.03))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(isDup ? Color.red.opacity(0.65) : Color.primary.opacity(0.09), lineWidth: isDup ? 1.5 : 1)
         )
     }
 
-    // MARK: - Bloc Droite 1 : "Identification de la copie" (Sur une seule ligne)
+    // MARK: - 2B. Colonne Gauche : Grille des Copies (#1..#N)
 
-    private var identificationCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Titre du bloc
-            HStack {
-                Image(systemName: "person.text.rectangle")
-                    .foregroundColor(.blue)
-                    .font(.system(size: 13))
+    private var copiesGridCard: some View {
+        let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 7), count: 4)
 
-                Text("Identification de la copie")
-                    .font(.system(size: 13, weight: .semibold))
-
-                if let copy = selectedCopy {
-                    Text("•  Copie \(copy.index)")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer()
-
-                #if !os(macOS)
-                // Bouton bascule Mac / iPad (pour test interactif)
-                Button {
-                    forceMacMode.toggle()
-                    if isMac { focusedField = .student }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: isMac ? "macbook" : "ipad")
-                            .font(.system(size: 10))
-                        Text(isMac ? "Mac" : "iPad")
-                            .font(.system(size: 10, weight: .bold))
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.primary.opacity(0.06))
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                #endif
-            }
-
-            // MARK: Ligne unique d'identification
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                if isMac {
-                    // Saisie Mac : Champ texte filtrable en temps réel (dès 3 lettres)
-                    studentSearchFieldMac
-
-                    // Champ note Mac
-                    TextField("Note", text: $gradeText)
-                        .focused($focusedField, equals: .grade)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 13, weight: .semibold))
-                        .frame(width: 65)
-                        #if os(iOS)
-                        .keyboardType(.decimalPad)
-                        #endif
-                        .onSubmit {
-                            validateAndLinkCurrentCopy()
-                        }
-                } else {
-                    // Saisie iPad : Picker de l'élève
-                    studentPickerIPad
-
-                    // Picker de note iPad (de 10 vers 0)
-                    gradePickerIPad
-                }
-
-                // Bouton avec icône Lier / Chaîne pour valider
-                Button {
-                    validateAndLinkCurrentCopy()
-                } label: {
-                    Image(systemName: "link")
-                        .font(.system(size: 14, weight: .bold))
-                        .frame(width: 32, height: 28)
-                }
-                .buttonStyle(VibrantGradientButtonStyle(gradient: .emeraldGreen, isCompact: true))
-                .disabled(!canValidateLink)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color.primary.opacity(0.035))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-        )
-        .zIndex(10) // Pour que le menu déroulant de suggestions Mac flotte au-dessus
-    }
-
-    // MARK: - Mac : Champ Élève Filtrable en temps réel
-
-    private var studentSearchFieldMac: some View {
-        ZStack(alignment: .topLeading) {
-            TextField("Nom ou prénom de l'élève...", text: $studentSearchText)
-                .focused($focusedField, equals: .student)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 13))
-                .onChange(of: studentSearchText) { _, newText in
-                    isShowingSuggestions = (newText.trimmingCharacters(in: .whitespaces).count >= 3)
-                }
-                .onSubmit {
-                    handleStudentSearchSubmit()
-                }
-        }
-        .overlay(alignment: .topLeading) {
-            if isShowingSuggestions && !filteredStudents.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(filteredStudents.prefix(5)) { student in
-                        Button {
-                            selectStudentFromSuggestion(student)
-                        } label: {
-                            HStack {
-                                Text(student.name)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                Text(student.classe)
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        Divider()
-                    }
-                }
-                .background(.ultraThickMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .shadow(color: Color.black.opacity(0.18), radius: 8, y: 4)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color.primary.opacity(0.12), lineWidth: 1)
-                )
-                .offset(y: 34)
-                .frame(width: 240)
-            }
-        }
-    }
-
-    // MARK: - iPad : Picker Élève (Natif dans Menu bordé)
-
-    private var selectedStudentName: String {
-        if let sid = selectedStudentId, let st = selectableStudents.first(where: { $0.id == sid }) {
-            return st.name
-        }
-        return "Sélectionner un élève..."
-    }
-
-    private var studentPickerIPad: some View {
-        Menu {
-            Picker("Élève", selection: $selectedStudentId) {
-                Text("Sélectionner un élève...").tag(nil as Int?)
-                ForEach(selectableStudents) { student in
-                    Text(student.name).tag(student.id as Int?)
-                }
-            }
-        } label: {
-            HStack {
-                Text(selectedStudentName)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(selectedStudentId == nil ? .secondary : .primary)
-                    .lineLimit(1)
-                Spacer()
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color.primary.opacity(0.04))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(Color.primary.opacity(0.12), lineWidth: 1)
-            )
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    // MARK: - iPad : Picker Note (10 vers 0)
-
-    private var gradePickerIPad: some View {
-        Menu {
-            Picker("Note", selection: $selectedGrade) {
-                Text("— Note —").tag(nil as Double?)
-                ForEach(Array(stride(from: 10, through: 0, by: -1)), id: \.self) { val in
-                    Text("\(val)").tag(Double(val) as Double?)
-                }
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Text(selectedGrade != nil ? (selectedGrade!.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(selectedGrade!))" : String(format: "%.1f", selectedGrade!)) : "Note")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(selectedGrade == nil ? .secondary : .primary)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color.primary.opacity(0.04))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(Color.primary.opacity(0.12), lineWidth: 1)
-            )
-        }
-        .frame(width: 82)
-    }
-
-    // MARK: - Bloc Droite 2 : "Copies" (Non identifiées en haut, identifiées au-dessous)
-
-    private var copiesListCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Titre du bloc
-            HStack {
                 Image(systemName: "doc.on.doc.fill")
                     .foregroundColor(.blue)
                     .font(.system(size: 13))
 
-                Text("Copies (\(copies.count))")
+                Text("Copies du paquet")
                     .font(.system(size: 13, weight: .semibold))
 
                 Spacer()
 
-                if remainingCopiesCount > 0 {
-                    Text("\(remainingCopiesCount) à identifier")
+                if duplicateCopiesCount > 0 {
+                    Text("\(duplicateCopiesCount) doublon\(duplicateCopiesCount > 1 ? "s" : "") en rouge")
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(.orange)
-                        .padding(.horizontal, 6)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 2)
-                        .background(Color.orange.opacity(0.15))
+                        .background(Color.red)
                         .clipShape(Capsule())
                 }
+
+                Text("\(identifiedCount) / \(copies.count)")
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .foregroundColor(.secondary)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .padding(.top, 10)
 
             Divider()
 
-            // Liste défilable des copies
-            ScrollView(.vertical, showsIndicators: true) {
-                LazyVStack(spacing: 6) {
-                    // SECTION 1 : Copies NON identifiées (placées en haut, en orange)
-                    if !unidentifiedCopies.isEmpty {
-                        HStack {
-                            Text("À IDENTIFIER (\(unidentifiedCopies.count))")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.orange)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.top, 4)
-
-                        ForEach(unidentifiedCopies) { copy in
-                            unidentifiedCopyRow(copy)
-                        }
-                    }
-
-                    // SECTION 2 : Copies IDENTIFIÉES (au-dessous, avec élève et note)
-                    if !identifiedCopies.isEmpty {
-                        HStack {
-                            Text("IDENTIFIÉES (\(identifiedCopies.count))")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.secondary)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.top, 8)
-
-                        ForEach(identifiedCopies) { copy in
-                            identifiedCopyRow(copy)
-                        }
+            ScrollView {
+                LazyVGrid(columns: gridColumns, spacing: 7) {
+                    ForEach(Array(copies.enumerated()), id: \.element.id) { idx, copy in
+                        copyTile(copy, index: idx)
                     }
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .padding(.bottom, 10)
             }
         }
-        .background(Color.primary.opacity(0.035))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.primary.opacity(0.03))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1)
         )
     }
 
-    // MARK: - Ligne Copie NON Identifiée (En Orange)
+    private func copyTile(_ copy: StudentCopy, index: Int) -> some View {
+        let isCurrent = (index == selectedCopyIndex)
+        let isDup: Bool = {
+            guard copy.isIdentified, let sid = copy.studentId else { return false }
+            return duplicateStudentIds.contains(sid)
+        }()
+        let isDone = copy.isIdentified && !isDup
+        let shortName: String = {
+            if copy.isAbsent { return "Absent" }
+            if copy.isIdentified {
+                return copy.studentName.components(separatedBy: " ").first ?? copy.studentName
+            }
+            return "À faire"
+        }()
 
-    private func unidentifiedCopyRow(_ copy: StudentCopy) -> some View {
-        let isSelected = (selectedCopy?.index == copy.index)
+        let bgColor: Color = isDup
+            ? Color.red.opacity(0.14)
+            : isDone
+                ? Color(hex: "10B981").opacity(0.10)
+                : Color.primary.opacity(0.035)
+
+        let borderColor: Color = isCurrent
+            ? .blue
+            : isDup
+                ? Color.red.opacity(0.75)
+                : isDone
+                    ? Color(hex: "10B981").opacity(0.45)
+                    : Color.primary.opacity(0.10)
 
         return Button {
-            selectCopy(copy)
+            selectCopy(at: index)
         } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "doc.badge.ellipsis")
-                    .foregroundColor(.orange)
-                    .font(.system(size: 14))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 4) {
+                    Text("#\(copy.index)")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundColor(isDup ? .red : .primary)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Copie \(copy.index)")
-                        .font(.system(size: 12.5, weight: .bold))
-                        .foregroundColor(.primary)
+                    Spacer(minLength: 2)
 
-                    Text("Pages \(copy.pageStart) à \(copy.pageEnd)")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+                    if let grade = copy.grade {
+                        Text(grade.formattedGrade)
+                            .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                            .foregroundColor(isDup ? .red : Color(hex: "059669"))
+                    } else if copy.isIdentified {
+                        Text("—")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(isDup ? .red : Color(hex: "059669"))
+                    } else {
+                        Circle()
+                            .fill(Color.orange)
+                            .frame(width: 6, height: 6)
+                    }
                 }
 
-                Spacer()
-
-                Text("À identifier")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.orange)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.orange.opacity(0.18))
-                    .clipShape(Capsule())
+                Text(shortName)
+                    .font(.system(size: 11.5, weight: (isDone || isDup) ? .semibold : .regular))
+                    .foregroundColor(isDup ? .red : (isDone ? .primary : .secondary))
+                    .lineLimit(1)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(isSelected ? Color.orange.opacity(0.18) : Color.orange.opacity(0.07))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(bgColor)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(isSelected ? Color.orange : Color.orange.opacity(0.25), lineWidth: isSelected ? 1.5 : 1)
+                    .strokeBorder(borderColor, lineWidth: isCurrent ? 2 : 1)
             )
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: - Ligne Copie IDENTIFIÉE (Au-dessous)
+    // MARK: - 3. Colonne Droite (50 %) : Clavier vs Souris / Tactile
 
-    private func identifiedCopyRow(_ copy: StudentCopy) -> some View {
-        let isSelected = (selectedCopy?.index == copy.index)
+    private var rightIdentificationCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if isKeyboardMode {
+                macKeyboardPanel
+            } else {
+                ipadTouchPanel
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.primary.opacity(0.03))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1)
+        )
+    }
+
+    private var inputModeTogglePill: some View {
+        #if os(macOS)
+        let pointerLabel = "Souris"
+        let pointerIcon = "computermouse.fill"
+        #else
+        let pointerLabel = "Doigt"
+        let pointerIcon = "hand.tap.fill"
+        #endif
 
         return Button {
-            selectCopy(copy)
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: copy.isAbsent ? "person.crop.circle.badge.xmark" : "checkmark.circle.fill")
-                    .foregroundColor(copy.isAbsent ? .red : .green)
-                    .font(.system(size: 14))
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(copy.isAbsent ? "Absent" : copy.studentName)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-
-                    Text("Copie \(copy.index) • Pages \(copy.pageStart)-\(copy.pageEnd)")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+            isKeyboardMode.toggle()
+            highlightedStudentIndex = 0
+            if isKeyboardMode {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    focusedField = .student
                 }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: isKeyboardMode ? "keyboard" : pointerIcon)
+                    .font(.system(size: 10.5))
+                Text(isKeyboardMode ? "Clavier" : pointerLabel)
+                    .font(.system(size: 10.5, weight: .bold))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color.primary.opacity(0.06))
+            .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(isKeyboardMode ? "Passer en mode \(pointerLabel)" : "Passer en mode Clavier")
+    }
+
+    // MARK: - 3A. Mode Clavier : Ligne Nom | Note | Lier + Liste Permanente Filtrée (↑ ↓ Entrée)
+
+    private var macKeyboardPanel: some View {
+        let filtered = filteredStudentsMac
+        let clampedHighlight = filtered.isEmpty ? 0 : min(max(0, highlightedStudentIndex), filtered.count - 1)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            // En-tête compact + rappel raccourcis + bascule mode de saisie
+            HStack(spacing: 8) {
+                Image(systemName: "keyboard")
+                    .foregroundColor(.blue)
+                    .font(.system(size: 13))
+
+                Text("Copie #\(selectedCopy?.index ?? 1)")
+                    .font(.system(size: 13, weight: .bold))
+                    .lineLimit(1)
+
+                Text("•  ↑ ↓ choisir • Entrée valider")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
 
                 Spacer()
 
-                if let grade = copy.grade {
-                    Text(String(format: "%.1f / %.0f", grade, evaluation?.maxScore ?? 20))
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundColor(.blue)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.blue.opacity(0.12))
-                        .clipShape(Capsule())
-                } else if copy.isAbsent {
-                    Text("ABS")
-                        .font(.system(size: 10, weight: .bold))
+                inputModeTogglePill
+            }
+
+            // Ligne unique : Nom | Note | Bouton Lier
+            HStack(spacing: 8) {
+                TextField("Nom ou prénom de l'élève...", text: $studentSearchText)
+                    .focused($focusedField, equals: .student)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 13.5))
+                    #if os(iOS)
+                    .autocorrectionDisabled(true)
+                    #endif
+                    .onChange(of: studentSearchText) { _, newValue in
+                        if let copy = selectedCopy, copy.studentId == selectedStudentId, copy.studentName == newValue {
+                            return
+                        }
+                        if let sid = selectedStudentId,
+                           let chosen = selectableStudents.first(where: { $0.id == sid }),
+                           chosen.name == newValue {
+                            return
+                        }
+                        selectedStudentId = nil
+                        highlightedStudentIndex = 0
+                    }
+                    .onKeyPress(.downArrow) {
+                        guard !filtered.isEmpty else { return .ignored }
+                        highlightedStudentIndex = min(filtered.count - 1, clampedHighlight + 1)
+                        return .handled
+                    }
+                    .onKeyPress(.upArrow) {
+                        guard !filtered.isEmpty else { return .ignored }
+                        highlightedStudentIndex = max(0, clampedHighlight - 1)
+                        return .handled
+                    }
+                    .onSubmit {
+                        handleMacStudentSubmit(filtered: filtered, highlightedIndex: clampedHighlight)
+                    }
+
+                TextField("Note", text: $gradeText)
+                    .focused($focusedField, equals: .grade)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                    .frame(width: 78)
+                    #if os(iOS)
+                    .keyboardType(.decimalPad)
+                    #endif
+                    .onSubmit {
+                        validateAndLinkCurrentCopyMac(filtered: filtered, highlightedIndex: clampedHighlight)
+                    }
+
+                Button {
+                    validateAndLinkCurrentCopyMac(filtered: filtered, highlightedIndex: clampedHighlight)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "link")
+                        Text("Lier")
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                #if os(iOS)
+                .buttonBorderShape(.capsule)
+                #endif
+                .tint(Color(hex: "10B981"))
+                .disabled(!canValidateMacLink(filtered: filtered))
+            }
+
+            Divider()
+
+            // En-tête de la liste permanente
+            HStack {
+                Text(isFilteringMac ? "Élèves filtrés (\(filtered.count))" : "Liste de la classe (\(filtered.count))")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(.secondary)
+
+                Spacer()
+
+                HStack(spacing: 10) {
+                    Label("Noté", systemImage: "circle.fill")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(Color(hex: "059669"))
+                    Label("Doublon", systemImage: "circle.fill")
+                        .font(.system(size: 10.5))
                         .foregroundColor(.red)
+                }
+            }
+
+            // Liste filtrée permanente pleine hauteur navigable par flèches + clic
+            if filtered.isEmpty {
+                VStack(spacing: 8) {
+                    Spacer()
+                    Image(systemName: "person.slash")
+                        .font(.system(size: 26))
+                        .foregroundColor(.secondary)
+                    Text("Aucun élève ne correspond à « \(studentSearchText) »")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 4) {
+                            ForEach(Array(filtered.enumerated()), id: \.element.id) { idx, student in
+                                macStudentListRow(
+                                    student: student,
+                                    isHighlighted: idx == clampedHighlight,
+                                    isExplicitlySelected: selectedStudentId == student.id
+                                )
+                                .id(student.id)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .onChange(of: clampedHighlight) { _, newIdx in
+                        if newIdx >= 0 && newIdx < filtered.count {
+                            withAnimation(.easeOut(duration: 0.12)) {
+                                proxy.scrollTo(filtered[newIdx].id, anchor: .center)
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+    }
+
+    private func macStudentListRow(student: Student, isHighlighted: Bool, isExplicitlySelected: Bool) -> some View {
+        let assignedCopies = copiesByStudentId[student.id] ?? []
+        let isDup = assignedCopies.count > 1
+        let isDone = assignedCopies.count == 1
+
+        let bgColor: Color = isHighlighted
+            ? Color.accentColor.opacity(0.16)
+            : isDup
+                ? Color.red.opacity(0.10)
+                : isDone
+                    ? Color(hex: "10B981").opacity(0.07)
+                    : Color.primary.opacity(0.025)
+
+        let borderColor: Color = isHighlighted
+            ? Color.accentColor
+            : isExplicitlySelected
+                ? Color.blue.opacity(0.75)
+                : isDup
+                    ? Color.red.opacity(0.55)
+                    : isDone
+                        ? Color(hex: "10B981").opacity(0.30)
+                        : Color.primary.opacity(0.07)
+
+        return Button {
+            commitMacStudentSelection(student)
+        } label: {
+            HStack(spacing: 10) {
+                Text(student.name)
+                    .font(.system(size: 13, weight: (isHighlighted || isExplicitlySelected) ? .bold : .medium))
+                    .foregroundColor(isDup ? .red : .primary)
+                    .lineLimit(1)
+
+                Spacer()
+
+                if isDup {
+                    let gradesSummary = assignedCopies.map { $0.grade?.formattedGrade ?? "—" }.joined(separator: " / ")
+                    Text(gradesSummary)
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.red)
+                        .clipShape(Capsule())
+                } else if let first = assignedCopies.first {
+                    Text(first.grade?.formattedGrade ?? "—")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color(hex: "10B981"))
+                        .clipShape(Capsule())
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(bgColor)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(borderColor, lineWidth: isHighlighted ? 1.5 : 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 3B. Mode iPad Tactile : Cascade Élèves (3 colonnes ↓) -> Notes (colonnes / pavé > 40)
+
+    @ViewBuilder
+    private var ipadTouchPanel: some View {
+        if touchPhase == .student {
+            ipadStudentColumnsPhase
+        } else {
+            ipadGradePhase
+        }
+    }
+
+    /// Phase 1 (iPad) : 3 colonnes alphabétiques triées verticalement (A → Z de haut en bas par colonne)
+    private var ipadStudentColumnsPhase: some View {
+        let students = selectableStudents
+        let colCount = 3
+        let perCol = max(1, Int(ceil(Double(students.count) / Double(colCount))))
+        let columns: [[Student]] = (0..<colCount).map { colIdx in
+            let start = colIdx * perCol
+            let end = min(students.count, start + perCol)
+            guard start < end else { return [] }
+            return Array(students[start..<end])
+        }
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("Copie #\(selectedCopy?.index ?? 1) — Choisir l'élève")
+                    .font(.system(size: 14, weight: .bold))
+
+                Spacer()
+
+                inputModeTogglePill
+            }
+
+            Divider()
+
+            GeometryReader { geo in
+                let colContent = HStack(alignment: .top, spacing: 8) {
+                    ForEach(0..<colCount, id: \.self) { colIdx in
+                        VStack(spacing: 6) {
+                            ForEach(columns[colIdx]) { student in
+                                ipadStudentTile(student)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .top)
+                    }
+                }
+
+                // Si la classe dépasse ~33 élèves ou écran très court, permettre le défilement défensif
+                if perCol * 42 > Int(geo.size.height) {
+                    ScrollView {
+                        colContent
+                    }
+                } else {
+                    colContent
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private func ipadStudentTile(_ student: Student) -> some View {
+        let assignedCopies = copiesByStudentId[student.id] ?? []
+        let isDup = assignedCopies.count > 1
+        let isDone = assignedCopies.count == 1
+        let isCurrentCopyStudent = selectedCopy?.studentId == student.id
+
+        let bgColor: Color = isDup
+            ? Color.red.opacity(0.13)
+            : isDone
+                ? Color(hex: "10B981").opacity(0.10)
+                : Color.primary.opacity(0.03)
+
+        let borderColor: Color = isCurrentCopyStudent
+            ? .blue
+            : isDup
+                ? Color.red.opacity(0.70)
+                : isDone
+                    ? Color(hex: "10B981").opacity(0.45)
+                    : Color.primary.opacity(0.10)
+
+        return Button {
+            selectedStudentId = student.id
+            keypadBuffer = ""
+            withAnimation(.easeInOut(duration: 0.16)) {
+                touchPhase = .grade
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(student.name)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(isDup ? .red : .primary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 2)
+
+                if isDup {
+                    let gradesSummary = assignedCopies.map { $0.grade?.formattedGrade ?? "—" }.joined(separator: "/")
+                    Text(gradesSummary)
+                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.red.opacity(0.12))
-                        .clipShape(Capsule())
+                        .background(Color.red)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                } else if let first = assignedCopies.first {
+                    Text(first.grade?.formattedGrade ?? "—")
+                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color(hex: "10B981"))
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(isSelected ? Color.blue.opacity(0.14) : Color.primary.opacity(0.035))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(bgColor)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(isSelected ? Color.blue : Color.primary.opacity(0.08), lineWidth: isSelected ? 1.5 : 1)
+                    .strokeBorder(borderColor, lineWidth: isCurrentCopyStudent ? 2 : 1)
             )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: - Logique d'Interaction & Validation
+    /// Phase 2 (iPad) : Chips barème (modèle StudentEditSheet) + Demi-points + Colonnes alignées (≤ 40) ou Pavé rapide (> 40)
+    private var ipadGradePhase: some View {
+        let chosenStudentName = selectableStudents.first(where: { $0.id == selectedStudentId })?.name ?? "Élève"
 
-    private var canValidateLink: Bool {
-        if isMac {
-            if let sid = selectedStudentId, selectableStudents.contains(where: { $0.id == sid }) {
-                return true
+        return VStack(alignment: .leading, spacing: 10) {
+            // En-tête : ‹ Élèves • Copie #X • Nom Élève + Sans note
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        touchPhase = .student
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("Élèves")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.primary.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                Text("Copie #\(selectedCopy?.index ?? 1) • \(chosenStudentName)")
+                    .font(.system(size: 13.5, weight: .bold))
+                    .lineLimit(1)
+
+                Spacer()
+
+                Button {
+                    assignGradeAndAdvance(nil)
+                } label: {
+                    Text("Sans note")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.06))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+
+                inputModeTogglePill
             }
-            return filteredStudents.count == 1 || selectableStudents.contains(where: {
-                $0.name.localizedCaseInsensitiveCompare(studentSearchText.trimmingCharacters(in: .whitespaces)) == .orderedSame
-            })
-        } else {
-            return selectedStudentId != nil
+
+            // Chips barème (sans slash, comme StudentEditSheet) + bouton "+" + case Demi-points (,5)
+            HStack(spacing: 10) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(availableScales, id: \.self) { scaleVal in
+                            let isSelected = (scaleVal == activeMaxScoreInt)
+                            Button {
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) {
+                                    setEvaluationMaxScore(scaleVal)
+                                }
+                            } label: {
+                                Text("\(scaleVal)")
+                                    .font(.system(size: 12.5, weight: isSelected ? .bold : .semibold, design: .rounded))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(isSelected ? Color.blue : Color.primary.opacity(0.06))
+                                    .foregroundColor(isSelected ? .white : .primary)
+                                    .clipShape(Capsule())
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(isSelected ? Color.blue.opacity(0.4) : Color.primary.opacity(0.12), lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        // Bouton "+" pour ajouter un barème personnalisé (ex: 50, 100...)
+                        Button {
+                            newScaleInput = ""
+                            showAddScalePopover = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 12, weight: .bold))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .background(Color.blue.opacity(0.10))
+                                .foregroundColor(.blue)
+                                .clipShape(Capsule())
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(Color.blue.opacity(0.30), lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .popover(isPresented: $showAddScalePopover, arrowEdge: .top) {
+                            customScalePopoverContent
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                // Toggle Demi-points (,5) — masqué inutilement si > 40 ? Non, utile aussi pour raccourci ",5" sur le pavé !
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        allowHalfPoints.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: allowHalfPoints ? "checkmark.square.fill" : "square")
+                            .font(.system(size: 13))
+                            .foregroundColor(allowHalfPoints ? .blue : .secondary)
+                        Text(",5")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(allowHalfPoints ? Color.blue.opacity(0.10) : Color.primary.opacity(0.05))
+                    .foregroundColor(allowHalfPoints ? .blue : .secondary)
+                    .clipShape(Capsule())
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(allowHalfPoints ? Color.blue.opacity(0.40) : Color.primary.opacity(0.12), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
+            Divider()
+
+            // Zone de notes : Colonnes (≤ 40) ou Pavé Numérique Rapide (> 40)
+            if activeMaxScoreInt <= 40 {
+                alignedGradeColumnsBoard(maxVal: activeMaxScoreInt)
+                    .frame(maxHeight: .infinity)
+            } else {
+                fastNumericKeypadBoard(maxVal: activeMaxScoreInt)
+                    .frame(maxHeight: .infinity)
+            }
         }
     }
 
-    private func selectCopy(_ copy: StudentCopy) {
-        if let idx = copies.firstIndex(where: { $0.id == copy.id }) {
-            selectedCopyIndex = idx
+    /// Popover d'ajout de barème personnalisé (inspiré directement de StudentEditSheet)
+    private var customScalePopoverContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "plus.circle.fill")
+                    .foregroundColor(.blue)
+                    .font(.subheadline)
+                Text("Barème personnalisé")
+                    .font(.subheadline.bold())
+                Spacer()
+                Button {
+                    showAddScalePopover = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(.secondary.opacity(0.7))
+                }
+                .buttonStyle(.plain)
+            }
+
+            Text("Note maximale (ex : 50, 100...) :")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            HStack(spacing: 8) {
+                TextField("ex : 50", text: $newScaleInput)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(.body, design: .rounded, weight: .semibold))
+                    #if os(iOS)
+                    .keyboardType(.numberPad)
+                    #endif
+                    .onSubmit {
+                        confirmAddCustomScale()
+                    }
+
+                Button("OK") {
+                    confirmAddCustomScale()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.blue)
+                .disabled((Int(newScaleInput.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) < 1)
+            }
         }
-        loadCurrentCopyIntoInputs()
+        .padding(16)
+        .frame(width: 260)
+        .presentationCompactAdaptation(.popover)
+    }
+
+    /// Colonnes alignées v5 : note max en large en haut, puis paquets de 5 (< 20) ou de 10 (≥ 20) jusqu'à 0
+    private func alignedGradeColumnsBoard(maxVal: Int) -> some View {
+        let chunkSize = maxVal < 20 ? 5 : 10
+        let columns: [[Int]] = {
+            var res: [[Int]] = []
+            var top = maxVal - 1
+            while top >= 0 {
+                let bottom = max(0, top - chunkSize + 1)
+                res.append(Array(stride(from: top, through: bottom, by: -1)))
+                top -= chunkSize
+            }
+            return res
+        }()
+
+        return GeometryReader { geo in
+            let spacing: CGFloat = 8
+            let rowSpacing: CGFloat = 5
+            let maxButtonHeight: CGFloat = 40
+            let colCount = max(1, columns.count)
+            let colWidth = max(40, (geo.size.width - spacing * CGFloat(colCount - 1)) / CGFloat(colCount))
+            let rowsPerCol = columns.map(\.count).max() ?? 1
+            let remainingHeight = max(120, geo.size.height - maxButtonHeight - spacing)
+            let rowHeight = max(26, (remainingHeight - rowSpacing * CGFloat(max(0, rowsPerCol - 1))) / CGFloat(rowsPerCol))
+            let dense4Cols = colCount >= 4 && allowHalfPoints
+
+            VStack(spacing: spacing) {
+                // Gros bouton pleine largeur pour la note maximale (ex: 20, 10, 30, 40, 5)
+                Button {
+                    assignGradeAndAdvance(Double(maxVal))
+                } label: {
+                    Text("\(maxVal)")
+                        .font(.system(size: 16, weight: .heavy, design: .rounded))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: maxButtonHeight)
+                        .background(Color.primary.opacity(0.05))
+                        .foregroundColor(.primary)
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.16), lineWidth: 1.5)
+                        )
+                }
+                .buttonStyle(.plain)
+
+                // Colonnes alignées (chaque ligne a un entier + optionnellement son ,5 en ratio 2:1 à droite)
+                HStack(alignment: .top, spacing: spacing) {
+                    ForEach(0..<columns.count, id: \.self) { colIdx in
+                        let colValues = columns[colIdx]
+                        VStack(spacing: rowSpacing) {
+                            ForEach(colValues, id: \.self) { val in
+                                gradeRowButton(
+                                    val: val,
+                                    colWidth: colWidth,
+                                    rowHeight: rowHeight,
+                                    compactFont: dense4Cols
+                                )
+                            }
+                        }
+                        .frame(width: colWidth, alignment: .top)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func gradeRowButton(val: Int, colWidth: CGFloat, rowHeight: CGFloat, compactFont: Bool) -> some View {
+        if !allowHalfPoints {
+            Button {
+                assignGradeAndAdvance(Double(val))
+            } label: {
+                Text("\(val)")
+                    .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                    .frame(width: colWidth, height: rowHeight)
+                    .background(Color.primary.opacity(0.04))
+                    .foregroundColor(.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.11), lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
+        } else {
+            let pairGap: CGFloat = 4
+            let halfWidth = max(32, (colWidth - pairGap) / 3.0) // Ratio exact 2:1 (2× moins large)
+            let intWidth = max(48, colWidth - pairGap - halfWidth)
+
+            HStack(spacing: pairGap) {
+                Button {
+                    assignGradeAndAdvance(Double(val))
+                } label: {
+                    Text("\(val)")
+                        .font(.system(size: compactFont ? 13 : 14.5, weight: .bold, design: .rounded))
+                        .frame(width: intWidth, height: rowHeight)
+                        .background(Color.primary.opacity(0.04))
+                        .foregroundColor(.primary)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.11), lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    assignGradeAndAdvance(Double(val) + 0.5)
+                } label: {
+                    Text("\(val),5")
+                        .font(.system(size: compactFont ? 10.5 : 12, weight: .bold, design: .rounded))
+                        .frame(width: halfWidth, height: rowHeight)
+                        .background(Color.blue.opacity(0.09))
+                        .foregroundColor(.blue)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Color.blue.opacity(0.28), lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// Pavé numérique rapide pour les grands barèmes (> 40, ex: 50, 100...)
+    private func fastNumericKeypadBoard(maxVal: Int) -> some View {
+        let parsed = Double(keypadBuffer.replacingOccurrences(of: ",", with: "."))
+        let isOverMax = (parsed ?? 0) > Double(maxVal)
+        let canConfirm = parsed != nil && !isOverMax && !keypadBuffer.isEmpty
+
+        return VStack(spacing: 12) {
+            // Afficheur de la note saisie
+            HStack {
+                Text(keypadBuffer.isEmpty ? "—" : keypadBuffer)
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .foregroundColor(isOverMax ? .red : .primary)
+
+                Text("/ \(maxVal)")
+                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                    .foregroundColor(.secondary)
+
+                Spacer()
+
+                if isOverMax {
+                    Text("Max \(maxVal)")
+                        .font(.caption.bold())
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.red)
+                        .clipShape(Capsule())
+                }
+
+                if !keypadBuffer.isEmpty {
+                    Button {
+                        keypadBuffer = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 20))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Color.primary.opacity(0.04))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(isOverMax ? Color.red : Color.primary.opacity(0.12), lineWidth: 1.5)
+            )
+
+            // Grille 3×4 pavé numérique
+            let rows: [[String]] = [
+                ["7", "8", "9"],
+                ["4", "5", "6"],
+                ["1", "2", "3"],
+                [",", "0", "⌫"]
+            ]
+
+            VStack(spacing: 8) {
+                ForEach(rows, id: \.self) { row in
+                    HStack(spacing: 8) {
+                        ForEach(row, id: \.self) { key in
+                            Button {
+                                handleKeypadTap(key)
+                            } label: {
+                                Group {
+                                    if key == "⌫" {
+                                        Image(systemName: "delete.left")
+                                            .font(.system(size: 18, weight: .semibold))
+                                    } else {
+                                        Text(key)
+                                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(key == "⌫" ? Color.primary.opacity(0.06) : Color.primary.opacity(0.035))
+                                .foregroundColor(.primary)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: .infinity)
+
+            // Raccourci ",5" (si demi-points cochés) + Gros bouton Valider
+            HStack(spacing: 10) {
+                if allowHalfPoints {
+                    Button {
+                        applyHalfShortcutToKeypad()
+                    } label: {
+                        Text(",5")
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .frame(width: 76, height: 46)
+                            .background(Color.blue.opacity(0.10))
+                            .foregroundColor(.blue)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(Color.blue.opacity(0.30), lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    if let val = parsed, canConfirm {
+                        assignGradeAndAdvance(val)
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                        Text(canConfirm ? "Valider \(keypadBuffer) / \(maxVal)" : "Valider la note")
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                }
+                .buttonStyle(VibrantGradientButtonStyle(gradient: .emeraldGreen, isCompact: false))
+                .disabled(!canConfirm)
+            }
+        }
+    }
+
+    // MARK: - Actions & Logique Métier
+
+    private func selectCopy(at index: Int) {
+        guard index >= 0, index < copies.count else { return }
+        selectedCopyIndex = index
     }
 
     private func loadCurrentCopyIntoInputs() {
@@ -759,92 +1438,193 @@ public struct Step3IdentificationView: View {
         }
 
         if let g = copy.grade {
-            selectedGrade = g
-            gradeText = String(format: "%.1f", g)
+            gradeText = g.formattedGrade
+            keypadBuffer = g.formattedGrade
         } else {
-            selectedGrade = nil
             gradeText = ""
+            keypadBuffer = ""
         }
-        isShowingSuggestions = false
+
+        highlightedStudentIndex = 0
+        touchPhase = .student
     }
 
-    private func handleStudentSearchSubmit() {
-        if filteredStudents.count == 1, let unique = filteredStudents.first {
-            selectStudentFromSuggestion(unique)
-        } else if let exact = selectableStudents.first(where: {
-            $0.name.localizedCaseInsensitiveCompare(studentSearchText.trimmingCharacters(in: .whitespaces)) == .orderedSame
-        }) {
-            selectStudentFromSuggestion(exact)
+    private func clearCurrentCopyAssignment() {
+        guard selectedCopyIndex >= 0, selectedCopyIndex < copies.count else { return }
+        var updated = copies
+        updated[selectedCopyIndex].studentId = nil
+        updated[selectedCopyIndex].studentName = ""
+        updated[selectedCopyIndex].grade = nil
+        updated[selectedCopyIndex].isAbsent = false
+        appState.currentEvaluation?.copies = updated
+        loadCurrentCopyIntoInputs()
+        if isKeyboardMode {
+            focusedField = .student
         }
     }
 
-    private func selectStudentFromSuggestion(_ student: Student) {
+    private func setEvaluationMaxScore(_ newMax: Int) {
+        guard newMax >= 1 else { return }
+        if !customScales.contains(newMax) && ![5, 10, 20, 30, 40].contains(newMax) {
+            customScales.append(newMax)
+        }
+        appState.currentEvaluation?.maxScore = Double(newMax)
+        keypadBuffer = ""
+    }
+
+    private func confirmAddCustomScale() {
+        let clean = newScaleInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let val = Int(clean), val >= 1 else { return }
+        setEvaluationMaxScore(val)
+        newScaleInput = ""
+        showAddScalePopover = false
+    }
+
+    private func handleKeypadTap(_ key: String) {
+        if key == "⌫" {
+            if !keypadBuffer.isEmpty { keypadBuffer.removeLast() }
+            return
+        }
+        if key == "," {
+            if keypadBuffer.isEmpty {
+                keypadBuffer = "0,"
+            } else if !keypadBuffer.contains(",") {
+                keypadBuffer.append(",")
+            }
+            return
+        }
+        if keypadBuffer == "0" {
+            keypadBuffer = key
+        } else if keypadBuffer.count < 6 {
+            keypadBuffer.append(key)
+        }
+    }
+
+    private func applyHalfShortcutToKeypad() {
+        if keypadBuffer.isEmpty {
+            keypadBuffer = "0,5"
+        } else if !keypadBuffer.contains(",") {
+            keypadBuffer.append(",5")
+        }
+    }
+
+    /// Validation iPad (tactile) : assigne élève + note à la copie active et passe à la suivante non identifiée
+    private func assignGradeAndAdvance(_ grade: Double?) {
+        guard selectedCopyIndex >= 0, selectedCopyIndex < copies.count,
+              let sid = selectedStudentId,
+              let student = selectableStudents.first(where: { $0.id == sid }) else { return }
+
+        commitAssignment(student: student, grade: grade)
+        touchPhase = .student
+        keypadBuffer = ""
+    }
+
+    // MARK: - Actions Clavier Mac
+
+    private func handleMacStudentSubmit(filtered: [Student], highlightedIndex: Int) {
+        if let sid = selectedStudentId,
+           let already = selectableStudents.first(where: { $0.id == sid }) {
+            commitMacStudentSelection(already)
+            return
+        }
+        if !filtered.isEmpty, highlightedIndex >= 0, highlightedIndex < filtered.count {
+            commitMacStudentSelection(filtered[highlightedIndex])
+            return
+        }
+        let trimmed = studentSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let exact = selectableStudents.first(where: { $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }) {
+            commitMacStudentSelection(exact)
+        }
+    }
+
+    private func commitMacStudentSelection(_ student: Student) {
         selectedStudentId = student.id
         studentSearchText = student.name
-        isShowingSuggestions = false
         focusedField = .grade
     }
 
-    private func validateAndLinkCurrentCopy() {
+    private func resolvedMacStudent(filtered: [Student], highlightedIndex: Int) -> Student? {
+        if let sid = selectedStudentId,
+           let matched = selectableStudents.first(where: { $0.id == sid }) {
+            return matched
+        }
+        let trimmed = studentSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let exact = selectableStudents.first(where: { $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }) {
+            return exact
+        }
+        if isFilteringMac, !filtered.isEmpty, highlightedIndex >= 0, highlightedIndex < filtered.count {
+            return filtered[highlightedIndex]
+        }
+        if filtered.count == 1 {
+            return filtered.first
+        }
+        return nil
+    }
+
+    private func canValidateMacLink(filtered: [Student]) -> Bool {
+        let clamped = filtered.isEmpty ? 0 : min(max(0, highlightedStudentIndex), filtered.count - 1)
+        return resolvedMacStudent(filtered: filtered, highlightedIndex: clamped) != nil
+    }
+
+    private func validateAndLinkCurrentCopyMac(filtered: [Student], highlightedIndex: Int) {
+        guard let student = resolvedMacStudent(filtered: filtered, highlightedIndex: highlightedIndex) else { return }
+        let cleanGrade = gradeText.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsedGrade = cleanGrade.isEmpty ? nil : Double(cleanGrade)
+        commitAssignment(student: student, grade: parsedGrade)
+        focusedField = .student
+    }
+
+    private func commitAssignment(student: Student, grade: Double?) {
         guard selectedCopyIndex >= 0, selectedCopyIndex < copies.count else { return }
 
-        // Déterminer l'élève
-        var targetStudent: Student? = nil
-        if let sid = selectedStudentId {
-            targetStudent = selectableStudents.first(where: { $0.id == sid })
-        } else if isMac {
-            if filteredStudents.count == 1 {
-                targetStudent = filteredStudents.first
-            } else {
-                targetStudent = selectableStudents.first(where: {
-                    $0.name.localizedCaseInsensitiveCompare(studentSearchText.trimmingCharacters(in: .whitespaces)) == .orderedSame
-                })
-            }
-        }
-
-        guard let student = targetStudent else { return }
-
-        // Déterminer la note
-        let finalGrade: Double?
-        if isMac {
-            let clean = gradeText.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
-            finalGrade = Double(clean)
-        } else {
-            finalGrade = selectedGrade
-        }
-
-        // Mettre à jour la copie
         var updatedCopies = copies
         updatedCopies[selectedCopyIndex].studentId = student.id
         updatedCopies[selectedCopyIndex].studentName = student.name
-        updatedCopies[selectedCopyIndex].grade = finalGrade
+        updatedCopies[selectedCopyIndex].grade = grade
         updatedCopies[selectedCopyIndex].isAbsent = false
         appState.currentEvaluation?.copies = updatedCopies
 
-        // Passer à la copie suivante : priorité aux copies non identifiées
-        if let nextUnidentified = updatedCopies.indices.first(where: { $0 > selectedCopyIndex && !updatedCopies[$0].isIdentified && !updatedCopies[$0].isAbsent }) ??
-           updatedCopies.indices.first(where: { !updatedCopies[$0].isIdentified && !updatedCopies[$0].isAbsent }) {
+        // Sauter automatiquement à la prochaine copie non identifiée
+        if let nextUnidentified = updatedCopies.indices.first(where: { $0 > selectedCopyIndex && !updatedCopies[$0].isIdentified && !updatedCopies[$0].isAbsent })
+            ?? updatedCopies.indices.first(where: { !updatedCopies[$0].isIdentified && !updatedCopies[$0].isAbsent }) {
             selectedCopyIndex = nextUnidentified
         } else if selectedCopyIndex < updatedCopies.count - 1 {
             selectedCopyIndex += 1
         }
 
-        // Recharger les champs pour la nouvelle copie
         loadCurrentCopyIntoInputs()
-
-        // Replacer le curseur dans le champ élève en mode Mac
-        if isMac {
-            focusedField = .student
-        }
     }
 
-    // MARK: - Génération / Extraction du Document PDF pour la copie active
+    // MARK: - Chargement Asynchrone & Extraction PDF
+
+    private func loadSourcePDFIfNeeded() async {
+        guard let url = evaluation?.sourcePDFURL else {
+            cachedSourceURL = nil
+            cachedSourcePDF = nil
+            refreshDisplayedCopyDocument()
+            return
+        }
+        if cachedSourceURL == url, cachedSourcePDF != nil {
+            refreshDisplayedCopyDocument()
+            return
+        }
+        let doc = await Task.detached(priority: .userInitiated) {
+            PDFDocument(url: url)
+        }.value
+        guard !Task.isCancelled else { return }
+        cachedSourceURL = url
+        cachedSourcePDF = doc
+        refreshDisplayedCopyDocument()
+    }
+
+    private func refreshDisplayedCopyDocument() {
+        displayedCopyDocument = documentForSelectedCopy()
+    }
 
     private func documentForSelectedCopy() -> PDFDocument? {
         guard let copy = selectedCopy else { return nil }
 
-        // Si une URL de PDF source existe, extraire ses pages pour cette copie
-        if let url = evaluation?.sourcePDFURL, let masterDoc = PDFDocument(url: url) {
+        if let masterDoc = cachedSourcePDF {
             let copyDoc = PDFDocument()
             var destIdx = 0
             for pageNum in copy.pageStart...copy.pageEnd {
@@ -859,67 +1639,7 @@ public struct Step3IdentificationView: View {
             }
         }
 
-        // Repli élégant : génération d'un PDF d'évaluation authentique en mémoire
-        return makeMockPDFDocument(copy: copy)
-    }
-
-    private func makeMockPDFDocument(copy: StudentCopy) -> PDFDocument {
-        let pdfDoc = PDFDocument()
-        for p in copy.pageStart...copy.pageEnd {
-            #if canImport(UIKit)
-            let format = UIGraphicsPDFRendererFormat()
-            let pageRect = CGRect(x: 0, y: 0, width: 595.2, height: 841.8) // A4
-            let renderer = UIGraphicsPDFRenderer(bounds: pageRect, format: format)
-            let data = renderer.pdfData { ctx in
-                ctx.beginPage()
-
-                // Titre
-                let title = "Évaluation SVT • Copie n°\(copy.index)"
-                let titleAttrs: [NSAttributedString.Key: Any] = [
-                    .font: UIFont.boldSystemFont(ofSize: 20),
-                    .foregroundColor: UIColor.label
-                ]
-                title.draw(at: CGPoint(x: 50, y: 50), withAttributes: titleAttrs)
-
-                // Sous-titre
-                let sub = "Page \(p) sur \(copy.pageEnd) • Classe \(evaluation?.className ?? "3e1")"
-                let subAttrs: [NSAttributedString.Key: Any] = [
-                    .font: UIFont.systemFont(ofSize: 13),
-                    .foregroundColor: UIColor.secondaryLabel
-                ]
-                sub.draw(at: CGPoint(x: 50, y: 80), withAttributes: subAttrs)
-
-                // Boîte En-tête Élève
-                let boxRect = CGRect(x: 50, y: 110, width: 495, height: 85)
-                let boxPath = UIBezierPath(roundedRect: boxRect, cornerRadius: 8)
-                UIColor.systemGray6.setFill()
-                boxPath.fill()
-                UIColor.systemGray4.setStroke()
-                boxPath.lineWidth = 1
-                boxPath.stroke()
-
-                let nomPrompt = "Élève : \(copy.studentName.isEmpty ? "................................................" : copy.studentName)"
-                nomPrompt.draw(at: CGPoint(x: 65, y: 130), withAttributes: subAttrs)
-
-                let notePrompt = "Note : \(copy.grade != nil ? String(format: "%.1f", copy.grade!) : "......") / \(String(format: "%.0f", evaluation?.maxScore ?? 20))"
-                notePrompt.draw(at: CGPoint(x: 65, y: 158), withAttributes: subAttrs)
-
-                // Lignes de réponses
-                for lineY in stride(from: 230, through: 760, by: 36) {
-                    let line = UIBezierPath()
-                    line.move(to: CGPoint(x: 50, y: CGFloat(lineY)))
-                    line.addLine(to: CGPoint(x: 545, y: CGFloat(lineY)))
-                    UIColor.systemGray5.setStroke()
-                    line.lineWidth = 0.8
-                    line.stroke()
-                }
-            }
-            if let pageDoc = PDFDocument(data: data), let page = pageDoc.page(at: 0) {
-                pdfDoc.insert(page, at: pdfDoc.pageCount)
-            }
-            #endif
-        }
-        return pdfDoc
+        return nil
     }
 
     private func computeEligibleStudents() async {
@@ -935,5 +1655,23 @@ public struct Step3IdentificationView: View {
             }
         }
         self.eligibleStudents = eligible
+    }
+}
+
+// MARK: - Formatage Français des Notes
+
+private extension Double {
+    var formattedGrade: String {
+        if truncatingRemainder(dividingBy: 1) == 0 {
+            return "\(Int(self))"
+        }
+        var formatted = String(format: "%.2f", self)
+        while formatted.hasSuffix("0") {
+            formatted.removeLast()
+        }
+        if formatted.hasSuffix(".") {
+            formatted.removeLast()
+        }
+        return formatted.replacingOccurrences(of: ".", with: ",")
     }
 }
