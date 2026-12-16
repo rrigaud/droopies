@@ -204,16 +204,10 @@ public struct EvaluationMetadata: Codable, Hashable, Sendable {
 
     /// Indique si l'évaluation est considérée comme entièrement terminée / corrigée
     public var isEffectivelyCompleted: Bool {
-        if isCompleted == true { return true }
-        // Règle recto-verso : si le devoir a au moins 2 pages et qu'on a annoté jusqu'à l'avant-dernière page
-        // (le verso étant souvent une page blanche non annotée), l'évaluation est bien à 100 %
-        if totalPages > 1 && maxAnnotatedPage >= totalPages - 1 {
-            return true
+        if totalPages > 0 {
+            return maxAnnotatedPage >= totalPages
         }
-        if totalPages > 0 && maxAnnotatedPage >= totalPages {
-            return true
-        }
-        return false
+        return isCompleted == true
     }
 
     /// Ratio de progression normalisé de 0.0 à 1.0

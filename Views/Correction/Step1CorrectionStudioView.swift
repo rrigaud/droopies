@@ -1296,6 +1296,38 @@ public struct Step1CorrectionStudioView: View {
                 .popover(isPresented: $isStampPopoverPresented, arrowEdge: isDockOnRight ? .trailing : .leading) {
                     stampPopoverContent
                 }
+
+                Divider()
+                    .frame(width: 22)
+                    .padding(.vertical, 2)
+
+                // 6. Annuler (Undo)
+                Button {
+                    performUndo()
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(appState.canUndoCorrection ? .primary : .secondary.opacity(0.4))
+                        .frame(width: 32, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!appState.canUndoCorrection)
+                .help("Annuler")
+
+                // 7. Rétablir (Redo)
+                Button {
+                    performRedo()
+                } label: {
+                    Image(systemName: "arrow.uturn.forward")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(appState.canRedoCorrection ? .primary : .secondary.opacity(0.4))
+                        .frame(width: 32, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!appState.canRedoCorrection)
+                .help("Rétablir")
             }
             .animation(.spring(response: 0.25, dampingFraction: 0.82), value: activeTool)
             .padding(.horizontal, 6)
@@ -1846,9 +1878,7 @@ public struct Step1CorrectionStudioView: View {
                     cursorWidth: cursorWidth
                 )
                 let cursorX = (isScrubbingPages ? scrubVisualCenterX : nil) ?? metrics.centerX(for: activeDisplayPage)
-                let progressColors: [Color] = isComplete
-                    ? [Color(hex: "10B981"), Color(hex: "059669")]
-                    : [Color(hex: "3B82F6"), Color(hex: "2563EB")]
+                let progressColors: [Color] = [Color(hex: "10B981"), Color(hex: "059669")]
 
                 ZStack(alignment: .leading) {
                     // Piste de fond
@@ -2898,26 +2928,6 @@ private struct EvaluationScanCard: View {
         let ratio: Double = isComplete ? 1.0 : (metadata?.progressRatio ?? (Double(percent) / 100.0))
 
         return HStack(spacing: 6) {
-            // Bouton Réinitialiser la progression (Capsule bleue dépolie)
-            Button {
-                onReset()
-            } label: {
-                ZStack {
-                    Capsule()
-                        .fill(Color.blue.opacity(0.12))
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.blue)
-                }
-                .frame(width: 34, height: 32)
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.blue.opacity(0.30), lineWidth: 1)
-                )
-            }
-            .buttonStyle(.plain)
-            .help("Remettre la progression de cette évaluation à zéro")
-
             // Jauge de progression centrale Liquid Glass (hauteur 32)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -3777,9 +3787,9 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
         let coordinator = context.coordinator
 
         // 1. Mise à jour de la page affichée (et adaptation lors d'une rotation d'écran)
-        let resolvedViewport: CGSize = (scrollView.bounds.width > 0 && scrollView.bounds.height > 0)
-            ? scrollView.bounds.size
-            : viewportSize
+        let resolvedViewport: CGSize = (viewportSize.width > 0 && viewportSize.height > 0)
+            ? viewportSize
+            : scrollView.bounds.size
         guard resolvedViewport.width > 0, resolvedViewport.height > 0 else { return }
 
         let viewportChanged = (

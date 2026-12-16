@@ -448,8 +448,9 @@ public final class AppState: @unchecked Sendable {
                     return false
                 }()
 
+                let needsLegacyCompletionCleanup = (meta.totalPages > 0 && meta.maxAnnotatedPage < meta.totalPages && meta.isCompleted == true)
                 let needsPDFInspect = (meta.totalPages == 0) || (fileModDate > meta.lastModified.addingTimeInterval(1))
-                if !needsPDFInspect && !needsSidecarReconcile {
+                if !needsPDFInspect && !needsSidecarReconcile && !needsLegacyCompletionCleanup {
                     continue
                 }
 
@@ -500,8 +501,12 @@ public final class AppState: @unchecked Sendable {
                     meta.maxAnnotatedPage = detectedMaxAnnotated
                 }
 
-                if meta.isEffectivelyCompleted && meta.isCompleted != true {
-                    meta.isCompleted = true
+                if meta.isEffectivelyCompleted {
+                    if meta.isCompleted != true {
+                        meta.isCompleted = true
+                    }
+                } else if meta.isCompleted == true {
+                    meta.isCompleted = false
                 }
 
                 if existingMeta == nil || meta != existingMeta {

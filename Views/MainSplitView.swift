@@ -53,6 +53,7 @@ public struct MainSplitView: View {
     @State private var showFolderPicker: Bool = false
     @State private var showCloudSetupSheet: Bool = false
     @State private var pendingSidebarCloudSwitch: CloudAccountProfile? = nil
+    @State private var pendingDistributionFromStudio: StorageManager.ScanItem? = nil
     @State private var incomingImportTask: Task<Void, Never>? = nil
     @State private var visibleCloudToast: String? = nil
     @State private var cloudToastTask: Task<Void, Never>? = nil
@@ -86,14 +87,7 @@ public struct MainSplitView: View {
                                 appState: appState,
                                 currentStep: .constant(1),
                                 onDistributeScan: { scan in
-                                    appState.targetScanForDistribution = scan
-                                    appState.isDistributionCompletedStep3 = false
-                                    appState.canDistributeStep3 = false
-                                    appState.step3CopyFeedback = nil
-                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                                        activeScreen = .distribution
-                                        appState.distributionStep = 1
-                                    }
+                                    startDistribution(for: scan)
                                 }
                             )
                         case .distribution:
@@ -174,33 +168,7 @@ public struct MainSplitView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
                 .toolbar {
-                    #if os(macOS)
-                    if activeScreen == .mosaic, let activeScan = appState.activeCorrectionScan, !appState.openCorrectionScans.isEmpty {
-                        ToolbarItemGroup(placement: .navigation) {
-                            leadingToolbarItem
-                            macCloseActiveTabButton(activeScan: activeScan)
-                            macCorrectionToggleTabs(activeScan: activeScan)
-                        }
-                    } else {
-                        ToolbarItem(placement: .navigation) {
-                            leadingToolbarItem
-                        }
-                    }
-                    #else
-                    ToolbarItem(placement: .topBarLeading) {
-                        leadingToolbarItem
-                    }
-                    #endif
-
-                    if hasPrincipalToolbarItem {
-                        ToolbarItem(placement: .principal) {
-                            principalToolbarItem
-                        }
-                    }
-
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        trailingToolbarItem
-                    }
+                    mainToolbarContent
                 }
                 #if os(macOS)
                 .toolbarBackground(.hidden, for: .windowToolbar)
@@ -268,6 +236,25 @@ public struct MainSplitView: View {
             Button("Annuler", role: .cancel) {
                 pendingSidebarCloudSwitch = nil
             }
+        }
+        .alert(
+            "Distribuer cette évaluation ?",
+            isPresented: Binding(
+                get: { pendingDistributionFromStudio != nil },
+                set: { if !$0 { pendingDistributionFromStudio = nil } }
+            ),
+            presenting: pendingDistributionFromStudio
+        ) { scan in
+            Button("Distribuer") {
+                pendingDistributionFromStudio = nil
+                appState.activeCorrectionScan = nil
+                startDistribution(for: scan)
+            }
+            Button("Annuler", role: .cancel) {
+                pendingDistributionFromStudio = nil
+            }
+        } message: { scan in
+            Text("Vous allez ouvrir l'assistant de distribution pour « \(scan.cleanTitle) ».")
         }
         .task {
             if !appState.pendingIncomingPDFURLs.isEmpty {
@@ -419,7 +406,15 @@ public struct MainSplitView: View {
         switch activeScreen {
         case .mosaic:
             if let activeScan = appState.activeCorrectionScan {
+                #if os(iOS)
+                if (2...3).contains(appState.openCorrectionScans.count) {
+                    correctionDocumentSegmentedPicker(activeScan: activeScan)
+                } else {
+                    correctionDocumentTitleMenu(activeScan: activeScan)
+                }
+                #else
                 correctionDocumentTitleMenu(activeScan: activeScan)
+                #endif
             }
         case .distribution:
             if appState.isOnline {
@@ -518,6 +513,179 @@ public struct MainSplitView: View {
         }
         .id(correctionMenuIdentity)
         .help("Menu de l'évaluation : changer de copie ou fermer")
+    }
+
+    #if os(iOS)
+    private func correctionDocumentSegmentedPicker(activeScan: StorageManager.ScanItem) -> some View {
+        Picker("Évaluations ouvertes", selection: Binding(
+            get: { activeScan.canonicalDocumentKey },
+            set: { newKey in
+                if let chosen = appState.openCorrectionScans.first(where: { $0.canonicalDocumentKey == newKey }),
+                   appState.activeCorrectionScan?.isSameDocument(as: chosen) != true {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        appState.activeCorrectionScan = chosen
+                        activeScreen = .mosaic
+                        if isSidebarOpen {
+                            isSidebarOpen = false
+                        }
+                    }
+                }
+            }
+        )) {
+            ForEach(appState.openCorrectionScans) { scan in
+                Text(" \(scan.cleanTitle) ")
+                    .lineLimit(1)
+                    .tag(scan.canonicalDocumentKey)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(maxWidth: 520)
+        .id(correctionMenuIdentity)
+        .contextMenu {
+            Button(role: .destructive) {
+                if let currentActive = appState.activeCorrectionScan {
+                    closeCorrectionTab(currentActive)
+                }
+            } label: {
+                Label("Fermer cette évaluation", systemImage: "xmark")
+            }
+
+            if appState.openCorrectionScans.count > 1 {
+                Button(role: .destructive) {
+                    closeAllCorrectionTabs()
+                } label: {
+                    Label("Fermer toutes les évaluations", systemImage: "xmark.circle")
+                }
+            }
+        }
+        .help("Basculer en un tap entre les évaluations ouvertes")
+    }
+    #endif
+
+    @ToolbarContentBuilder
+    private var mainToolbarContent: some ToolbarContent {
+        #if os(macOS)
+        if activeScreen == .mosaic, let activeScan = appState.activeCorrectionScan, !appState.openCorrectionScans.isEmpty {
+            ToolbarItemGroup(placement: .navigation) {
+                leadingToolbarItem
+                macCloseActiveTabButton(activeScan: activeScan)
+                macCorrectionToggleTabs(activeScan: activeScan)
+            }
+        } else {
+            ToolbarItem(placement: .navigation) {
+                leadingToolbarItem
+            }
+        }
+        #else
+        if activeScreen == .mosaic, let activeScan = appState.activeCorrectionScan {
+            ToolbarItemGroup(placement: .topBarLeading) {
+                leadingToolbarItem
+                Button {
+                    closeCorrectionTab(activeScan)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .help("Fermer cette évaluation")
+            }
+        } else {
+            ToolbarItem(placement: .topBarLeading) {
+                leadingToolbarItem
+            }
+        }
+        #endif
+
+        if hasPrincipalToolbarItem {
+            ToolbarItem(placement: .principal) {
+                principalToolbarItem
+            }
+        }
+
+        if activeScreen == .mosaic && appState.activeCorrectionScan == nil {
+            if appState.isCheckingScansCloud || OfflineSyncEngine.shared.isSyncing {
+                ToolbarItem(placement: .primaryAction) {
+                    HStack(spacing: 5) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Synchro...")
+                            .font(.caption.weight(.medium))
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 8)
+                }
+            }
+
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    appState.showPDFImporter = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "plus")
+                        Text("Importer")
+                    }
+                }
+                .help("Importer un paquet de copies (PDF)")
+            }
+
+            if !appState.openCorrectionScans.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        resumeLastOpenEvaluation()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "pencil.and.outline")
+                            Text("Reprendre (\(appState.openCorrectionScans.count))")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .help("Reprendre la correction des évaluations ouvertes")
+                }
+            }
+        } else if activeScreen == .mosaic, let activeScan = appState.activeCorrectionScan {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    pendingDistributionFromStudio = activeScan
+                } label: {
+                    Label("Distribuer", systemImage: "paperplane.fill")
+                }
+                #if os(macOS)
+                .labelStyle(.titleAndIcon)
+                #else
+                .labelStyle(.iconOnly)
+                #endif
+                .buttonStyle(.borderedProminent)
+                .disabled(!appState.isOnline)
+                .help(appState.isOnline ? "Distribuer cette évaluation" : "Distribution impossible hors ligne")
+            }
+        } else {
+            ToolbarItemGroup(placement: .primaryAction) {
+                trailingToolbarItem
+            }
+        }
+    }
+
+    private func resumeLastOpenEvaluation() {
+        let candidate = appState.activeCorrectionScan
+            ?? appState.lastActiveCorrectionScan
+            ?? appState.openCorrectionScans.last
+            ?? appState.openCorrectionScans.first
+        if let scanToResume = candidate {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                appState.activeCorrectionScan = scanToResume
+            }
+        }
+    }
+
+    private func startDistribution(for scan: StorageManager.ScanItem) {
+        appState.targetScanForDistribution = scan
+        appState.isDistributionCompletedStep3 = false
+        appState.canDistributeStep3 = false
+        appState.step3CopyFeedback = nil
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            activeScreen = .distribution
+            appState.distributionStep = 1
+        }
     }
 
     private func closeAllCorrectionTabs() {
@@ -640,49 +808,7 @@ public struct MainSplitView: View {
     private var trailingToolbarItem: some View {
         switch activeScreen {
         case .mosaic:
-            if appState.activeCorrectionScan != nil {
-                topTrailingHistoryToolbar
-            } else {
-                if appState.isCheckingScansCloud || OfflineSyncEngine.shared.isSyncing {
-                    HStack(spacing: 5) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("Synchro...")
-                            .font(.caption.weight(.medium))
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.horizontal, 8)
-                }
-
-                Button {
-                    appState.showPDFImporter = true
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "plus")
-                        Text("Importer")
-                    }
-                }
-                .help("Importer un paquet de copies (PDF)")
-
-                if !appState.openCorrectionScans.isEmpty {
-                    Button {
-                        if let scanToResume = appState.activeCorrectionScan ?? appState.lastActiveCorrectionScan ?? appState.openCorrectionScans.last ?? appState.openCorrectionScans.first {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                                appState.activeCorrectionScan = scanToResume
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "pencil.and.outline")
-                            Text("Reprendre (\(appState.openCorrectionScans.count))")
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .bold))
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .help("Reprendre la correction des évaluations ouvertes")
-                }
-            }
+            EmptyView()
 
         case .distribution:
             if appState.isOnline && appState.distributionStep == 1 {
