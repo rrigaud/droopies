@@ -3812,7 +3812,7 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
             }
         }
 
-        let resolvedBottomClearance = max(44, scrollView.safeAreaInsets.bottom + 44)
+        let resolvedBottomClearance = computeBottomClearance(for: scrollView)
         let clearanceChanged = abs(resolvedBottomClearance - coordinator.lastBottomClearance) > 1
         let shouldRender = (coordinator.lastLoadedPageIndex != pageIndex || coordinator.lastDocument !== doc) || viewportChanged || clearanceChanged
         if shouldRender {
@@ -3912,6 +3912,16 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
         }
     }
 
+    private func computeBottomClearance(for scrollView: UIScrollView) -> CGFloat {
+        let activeWindow = scrollView.window
+            ?? UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .flatMap(\.windows)
+                .first(where: \.isKeyWindow)
+        let bottomInset = max(scrollView.safeAreaInsets.bottom, activeWindow?.safeAreaInsets.bottom ?? 0)
+        return max(44, bottomInset + 44)
+    }
+
     private func renderPage(_ page: PDFPage, in scrollView: UIScrollView, viewportSize: CGSize, coordinator: Coordinator) {
         let pageBounds = page.bounds(for: .cropBox)
         guard pageBounds.width > 0, pageBounds.height > 0,
@@ -3920,7 +3930,7 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
         let viewportW = viewportSize.width
         let viewportH = viewportSize.height
         let topMargin: CGFloat = 12
-        let bottomClearance = max(44, scrollView.safeAreaInsets.bottom + 44)
+        let bottomClearance = computeBottomClearance(for: scrollView)
 
         if let centering = scrollView as? CenteringScrollView {
             centering.topClearance = topMargin
