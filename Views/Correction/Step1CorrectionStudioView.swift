@@ -647,11 +647,9 @@ public struct Step1CorrectionStudioView: View {
                                 .foregroundColor(.secondary)
 
                             Button("Réinitialiser les filtres") {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                    searchQuery = ""
-                                    selectedClassFilter = "Toutes"
-                                    selectedStatusFilter = .all
-                                }
+                                searchQuery = ""
+                                selectedClassFilter = "Toutes"
+                                selectedStatusFilter = .all
                             }
                             .buttonStyle(.bordered)
                             .clipShape(Capsule())
@@ -843,9 +841,7 @@ public struct Step1CorrectionStudioView: View {
     private func classFilterChip(title: String, count: Int) -> some View {
         let isSelected = selectedClassFilter == title
         Button {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                selectedClassFilter = title
-            }
+            selectedClassFilter = title
         } label: {
             HStack(spacing: 6) {
                 Text(title)
@@ -2887,12 +2883,10 @@ private struct EvaluationScanCard: View {
             }
             .padding(.horizontal, 4)
 
-            // 2. Barre de progression fine sous le titre (sans texte ni %)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.primary.opacity(0.08))
-
+            // 2. Barre de progression fine sous le titre (sans texte ni %, sans GeometryReader)
+            Capsule()
+                .fill(Color.primary.opacity(0.08))
+                .overlay(alignment: .leading) {
                     if progressRatio > 0 {
                         Capsule()
                             .fill(
@@ -2904,13 +2898,13 @@ private struct EvaluationScanCard: View {
                                     endPoint: .trailing
                                 )
                             )
-                            .frame(width: max(6, geo.size.width * CGFloat(progressRatio)))
+                            .scaleEffect(x: CGFloat(progressRatio), y: 1, anchor: .leading)
                     }
                 }
-            }
-            .frame(height: 4.5)
-            .padding(.horizontal, 4)
-            .animation(.easeInOut(duration: 0.25), value: progressRatio)
+                .frame(height: 4.5)
+                .clipShape(Capsule())
+                .padding(.horizontal, 4)
+                .animation(.easeInOut(duration: 0.25), value: progressRatio)
 
             // 3. Thumbnail / Prévisualisation de la 1ère page (Cliquable pour ouvrir directement le document)
             Button {
