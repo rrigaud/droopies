@@ -95,7 +95,6 @@ public struct Step1CorrectionStudioView: View {
     @State private var isDropTargeted: Bool = false
     @State private var scanPendingReset: StorageManager.ScanItem? = nil
     @State private var scanPendingDistribution: StorageManager.ScanItem? = nil
-    @State private var processingScanId: String? = nil
     @State private var scanSyncStatuses: [String: ScanSyncStatus] = [:]
     @State private var isCheckingCloud: Bool = false
     @State private var thumbnailCacheVersion: UUID = UUID()
@@ -668,8 +667,8 @@ public struct Step1CorrectionStudioView: View {
                                     metadata: appState.evaluationsMetadata[scan.rawFileName],
                                     fileURL: appState.storageManager.localURL(for: scan.path),
                                     sidecarURL: appState.storageManager.localURL(for: StorageManager.annotationsRelativePath(for: scan.rawFileName)),
-                                    isProcessing: processingScanId == scan.name,
                                     syncStatus: currentSyncStatus(for: scan),
+                                    transferProgress: OfflineSyncEngine.shared.fileTransferProgress[scan.name],
                                     updateToken: thumbnailCacheVersion,
                                     onOpen: {
                                         openScanInStudio(scan)
@@ -952,6 +951,9 @@ public struct Step1CorrectionStudioView: View {
 
             // 2. Dock Vertical d'Annotation Flottant (Liquid Glass, déplaçable Gauche ↔ Droite)
             verticalAnnotationDock
+
+            // 2.5 Aperçu centré grand format pendant le glissement sur la barre de progression
+            scrubberCenterPreviewOverlay(scan: scan, document: document)
 
             // 3. Barre de progression & navigation rapide pleine largeur + Contrôle de Zoom
             bottomNavigationAndZoomOverlay(scan: scan, document: document)
@@ -1956,24 +1958,6 @@ public struct Step1CorrectionStudioView: View {
                         )
                     #endif
                 }
-                .overlay(alignment: .bottomLeading) {
-                    if isScrubbingPages {
-                        let previewHalfW: CGFloat = 55
-                        let clampedPreviewX = max(previewHalfW - 22, min(trackGeo.size.width - previewHalfW + 22, cursorX))
-                        scrubberPreviewBubble(
-                            scan: scan,
-                            document: document,
-                            pageIndex: scrubPreviewPageIndex,
-                            totalPages: pageCount,
-                            isResumePage: resumePageIndex == scrubPreviewPageIndex && scrubPreviewPageIndex != currentPageIndex,
-                            isComplete: isComplete
-                        )
-                        .offset(x: clampedPreviewX - previewHalfW, y: -42)
-                        .transition(.scale(scale: 0.86, anchor: .bottom).combined(with: .opacity))
-                        .allowsHitTesting(false)
-                        .zIndex(50)
-                    }
-                }
             }
             .frame(height: 28)
 
@@ -2005,58 +1989,87 @@ public struct Step1CorrectionStudioView: View {
     }
 
     @ViewBuilder
-    private func scrubberPreviewBubble(
-        scan: StorageManager.ScanItem,
-        document: PDFDocument,
-        pageIndex: Int,
-        totalPages: Int,
-        isResumePage: Bool,
-        isComplete: Bool
-    ) -> some View {
+    private func scrubberCenterPreviewOverlay(scan: StorageManager.ScanItem, document: PDFDocument) -> some View {
+        let pageCount = max(1, document.pageCount)
+        let pageIndex = max(0, min(pageCount - 1, scrubPreviewPageIndex))
+        let meta = appState.evaluationsMetadata[scan.rawFileName]
+        let rawMaxAnnotated = meta?.maxAnnotatedPage ?? 0
+        let effectiveAnnotated = (meta?.isCompleted == true && rawMaxAnnotated == 0) ? pageCount : min(pageCount, rawMaxAnnotated)
+        let isComplete = (meta?.isCompleted == true) || (pageCount > 0 && effectiveAnnotated >= pageCount)
+
         let hasDrawing = !(scanDrawings[scan.name]?[pageIndex]?.strokes.isEmpty ?? true)
         let hasStamps = !(scanStamps[scan.name]?[pageIndex]?.isEmpty ?? true)
         let hasTexts = !(scanTexts[scan.name]?[pageIndex]?.isEmpty ?? true)
         let isPageAnnotated = hasDrawing || hasStamps || hasTexts
 
-        VStack(spacing: 6) {
-            ZStack(alignment: .topTrailing) {
-                ScrubberCachedThumbnailView(doc: document, pageIndex: pageIndex)
-                    .frame(width: 92, height: 124)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(
-                                didSnapToResume
-                                    ? (isComplete ? Color(hex: "10B981") : Color(hex: "3B82F6"))
-                                    : Color.primary.opacity(0.14),
-                                lineWidth: didSnapToResume ? 2 : 1
+        ZStack {
+            if isScrubbingPages {
+                Color.black.opacity(0.42)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+
+                GeometryReader { geo in
+                    let maxCardH = max(280, geo.size.height * 0.75)
+                    let maxCardW = max(240, geo.size.width * 0.85)
+                    let pageAspect: CGFloat = {
+                        if let page = document.page(at: pageIndex) {
+                            let bounds = page.bounds(for: .cropBox)
+                            if bounds.height > 0 {
+                                return max(0.5, min(1.6, bounds.width / bounds.height))
+                            }
+                        }
+                        return 210.0 / 297.0
+                    }()
+                    let fittedWidth = min(maxCardW, maxCardH * pageAspect)
+                    let fittedHeight = fittedWidth / pageAspect
+
+                    VStack(spacing: 12) {
+                        ScrubberCachedThumbnailView(doc: document, pageIndex: pageIndex)
+                            .frame(width: fittedWidth, height: fittedHeight)
+                            .background(Color.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(
+                                        didSnapToResume
+                                            ? (isComplete ? Color(hex: "10B981") : Color(hex: "3B82F6"))
+                                            : Color.white.opacity(0.28),
+                                        lineWidth: didSnapToResume ? 2.5 : 1
+                                    )
                             )
-                    )
+                            .shadow(color: .black.opacity(0.28), radius: 22, y: 10)
 
-                if isPageAnnotated {
-                    Image(systemName: "pencil.tip.crop.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white, Color(hex: "3B82F6"))
-                        .padding(4)
+                        HStack(spacing: 8) {
+                            Text("Page \(pageIndex + 1) / \(pageCount)")
+                                .font(.system(size: 14, weight: .bold, design: .monospaced))
+                                .foregroundColor(.primary)
+
+                            if isPageAnnotated {
+                                Text("Annotée")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(
+                                        Capsule()
+                                            .fill(isComplete ? Color(hex: "10B981") : Color(hex: "2563EB"))
+                                    )
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .modifier(AdaptiveGlassCapsuleModifier(isInteractive: false, strokeOpacity: 0.22))
+                        .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.bottom, 44)
                 }
-            }
-
-            VStack(spacing: 2) {
-                Text("Page \(pageIndex + 1) / \(totalPages)")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundColor(.primary)
-
-                if isResumePage {
-                    Text("Reprise")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundColor(isComplete ? Color(hex: "10B981") : Color(hex: "2563EB"))
-                }
+                .transition(.scale(scale: 0.94).combined(with: .opacity))
             }
         }
-        .padding(8)
-        .frame(width: 110)
-        .modifier(AdaptiveGlassRoundedModifier(cornerRadius: 14))
-        .shadow(color: .black.opacity(0.22), radius: 14, y: 5)
+        .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.16), value: isScrubbingPages)
+        .zIndex(45)
     }
 
     #if os(macOS)
@@ -2834,8 +2847,8 @@ private struct EvaluationScanCard: View {
     let metadata: EvaluationMetadata?
     let fileURL: URL
     let sidecarURL: URL
-    let isProcessing: Bool
     let syncStatus: ScanSyncStatus
+    let transferProgress: Double?
     let updateToken: UUID
     let onOpen: () -> Void
     let onReset: () -> Void
@@ -2845,13 +2858,20 @@ private struct EvaluationScanCard: View {
         metadata?.isEffectivelyCompleted == true
     }
 
-    private var isBlocked: Bool {
-        isProcessing || syncStatus == .uploading
+    private var isTransferring: Bool {
+        syncStatus == .uploading || syncStatus == .downloading
+    }
+
+    private var progressRatio: Double {
+        if isComplete { return 1.0 }
+        if let ratio = metadata?.progressRatio { return min(1.0, max(0.0, ratio)) }
+        let percent = metadata?.progressPercent ?? 0
+        return min(1.0, max(0.0, Double(percent) / 100.0))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // 1. Nom du fichier PDF au-dessus du thumbnail (sans .pdf)
+            // 1. Nom du fichier PDF (sans .pdf)
             HStack(spacing: 5) {
                 Image(systemName: isComplete ? "checkmark.circle.fill" : "doc.text.fill")
                     .font(.system(size: 12, weight: .bold))
@@ -2867,43 +2887,48 @@ private struct EvaluationScanCard: View {
             }
             .padding(.horizontal, 4)
 
-            // 2. Thumbnail / Prévisualisation de la 1ère page (Cliquable pour ouvrir directement le document)
+            // 2. Barre de progression fine sous le titre (sans texte ni %)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.08))
+
+                    if progressRatio > 0 {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: isComplete
+                                        ? [Color(hex: "10B981"), Color(hex: "059669")]
+                                        : [Color.blue, Color(hex: "38BDF8")],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(6, geo.size.width * CGFloat(progressRatio)))
+                    }
+                }
+            }
+            .frame(height: 4.5)
+            .padding(.horizontal, 4)
+            .animation(.easeInOut(duration: 0.25), value: progressRatio)
+
+            // 3. Thumbnail / Prévisualisation de la 1ère page (Cliquable pour ouvrir directement le document)
             Button {
-                guard !isBlocked else { return }
+                guard !isTransferring else { return }
                 onOpen()
             } label: {
                 PDFScanThumbnailView(
                     url: fileURL,
                     sidecarURL: sidecarURL,
                     updateToken: updateToken,
-                    syncStatus: syncStatus
+                    syncStatus: syncStatus,
+                    transferProgress: transferProgress
                 )
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.plain)
-            .disabled(isBlocked)
+            .disabled(isTransferring)
             .help("Cliquer pour ouvrir le document dans l'atelier")
-
-            // 3. Ligne d'action unifiée : [ ↺ ] [ ===== % ===== ] [ ✈️ ]
-            if isProcessing || syncStatus == .uploading {
-                HStack(spacing: 6) {
-                    ProgressView()
-                        .controlSize(.mini)
-                    Text("Modification en cours...")
-                        .font(.system(size: 10.5, weight: .semibold))
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 32)
-                .background(Color.primary.opacity(0.06))
-                .foregroundColor(.secondary)
-                .clipShape(Capsule())
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-                )
-            } else {
-                unifiedActionRow
-            }
         }
         .padding(10)
         .background(
@@ -2921,84 +2946,20 @@ private struct EvaluationScanCard: View {
                     lineWidth: 1
                 )
         )
-    }
-
-    private var unifiedActionRow: some View {
-        let percent = isComplete ? 100 : (metadata?.progressPercent ?? 0)
-        let ratio: Double = isComplete ? 1.0 : (metadata?.progressRatio ?? (Double(percent) / 100.0))
-
-        return HStack(spacing: 6) {
-            // Jauge de progression centrale Liquid Glass (hauteur 32)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.primary.opacity(0.06))
-
-                    if ratio > 0 {
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: isComplete
-                                        ? [Color(hex: "10B981"), Color(hex: "059669")]
-                                        : [Color.blue, Color(hex: "38BDF8")],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: max(14, geo.size.width * CGFloat(min(1.0, ratio))))
-                    }
-
-                    // Label centré : uniquement le pourcentage ou "Non commencé", pas de parenthèses de pages
-                    HStack {
-                        Spacer(minLength: 0)
-                        if percent == 0 {
-                            Text("Non commencé")
-                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                                .foregroundColor(.secondary)
-                        } else if isComplete {
-                            Text("100 %")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
-                        } else {
-                            Text("\(percent) %")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundColor(ratio >= 0.5 ? .white : .primary)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
-            }
-            .frame(height: 32)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .strokeBorder(
-                        isComplete
-                            ? Color(hex: "10B981").opacity(0.35)
-                            : Color.primary.opacity(0.10),
-                        lineWidth: 1
-                    )
-            )
-
-            // Bouton Distribuer (Capsule verte dépolie)
+        .contextMenu {
             Button {
                 onDistribute()
             } label: {
-                ZStack {
-                    Capsule()
-                        .fill(Color(hex: "10B981").opacity(0.14))
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(Color(hex: "10B981"))
-                }
-                .frame(width: 34, height: 32)
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color(hex: "10B981").opacity(0.35), lineWidth: 1)
-                )
+                Label("Distribuer", systemImage: "paperplane.fill")
             }
-            .buttonStyle(.plain)
-            .help("Distribuer les copies de cette évaluation")
+            .disabled(isTransferring)
+
+            Button(role: .destructive) {
+                onReset()
+            } label: {
+                Label("Réinitialiser la progression", systemImage: "arrow.counterclockwise")
+            }
+            .disabled(isTransferring)
         }
     }
 }
@@ -3182,6 +3143,7 @@ private struct PDFScanThumbnailView: View {
     let sidecarURL: URL
     let updateToken: UUID
     let syncStatus: ScanSyncStatus
+    let transferProgress: Double?
 
     #if canImport(UIKit)
     @State private var thumbnailImage: UIImage? = nil
@@ -3243,24 +3205,44 @@ private struct PDFScanThumbnailView: View {
             .shadow(color: Color.black.opacity(0.14), radius: 6, x: 0, y: 3)
 
             if syncStatus == .uploading || syncStatus == .downloading {
+                let progress = max(0.0, min(1.0, transferProgress ?? 0.0))
+                let isDownloading = (syncStatus == .downloading)
+                let ringColor = isDownloading ? Color(hex: "38BDF8") : Color(hex: "10B981")
+
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(.ultraThinMaterial)
 
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.black.opacity(0.32))
+                        .fill(Color.black.opacity(0.36))
 
                     VStack(spacing: 8) {
-                        ProgressView()
-                            .controlSize(.regular)
-                            .tint(.white)
+                        ZStack {
+                            Circle()
+                                .stroke(Color.white.opacity(0.22), lineWidth: 5)
 
-                        Text(overlayLabel(for: syncStatus))
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                            .shadow(color: .black.opacity(0.7), radius: 4)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 6)
+                            Circle()
+                                .trim(from: 0, to: CGFloat(max(0.05, progress)))
+                                .stroke(
+                                    ringColor,
+                                    style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                                )
+                                .rotationEffect(.degrees(-90))
+                                .animation(.easeOut(duration: 0.18), value: progress)
+
+                            Image(systemName: isDownloading ? "arrow.down" : "arrow.up")
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundColor(.white)
+                                .shadow(color: .black.opacity(0.35), radius: 3)
+                        }
+                        .frame(width: 58, height: 58)
+
+                        if transferProgress != nil {
+                            Text("\(Int((progress * 100).rounded())) %")
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .foregroundColor(.white.opacity(0.95))
+                                .shadow(color: .black.opacity(0.6), radius: 3)
+                        }
                     }
                 }
                 .aspectRatio(1 / 1.38, contentMode: .fit)
@@ -3287,17 +3269,6 @@ private struct PDFScanThumbnailView: View {
         }
         .task(id: "\(url.path)_\(updateToken.uuidString)") {
             loadThumbnail()
-        }
-    }
-
-    private func overlayLabel(for status: ScanSyncStatus) -> String {
-        switch status {
-        case .downloading:
-            return "Téléchargement..."
-        case .uploading:
-            return "Envoi vers Dropbox..."
-        default:
-            return ""
         }
     }
 
@@ -3459,7 +3430,7 @@ private actor ScrubberThumbnailRenderer {
     #endif
 
     init() {
-        cache.countLimit = 120
+        cache.countLimit = 60
     }
 
     private func key(for doc: PDFDocument, pageIndex: Int) -> NSString {
@@ -3471,7 +3442,7 @@ private actor ScrubberThumbnailRenderer {
         let k = key(for: doc, pageIndex: pageIndex)
         if let hit = cache.object(forKey: k) { return hit }
         guard let page = doc.page(at: pageIndex) else { return nil }
-        let thumb = page.thumbnail(of: CGSize(width: 180, height: 240), for: .cropBox)
+        let thumb = page.thumbnail(of: CGSize(width: 900, height: 1260), for: .cropBox)
         cache.setObject(thumb, forKey: k)
         return thumb
     }
@@ -3480,7 +3451,7 @@ private actor ScrubberThumbnailRenderer {
         let k = key(for: doc, pageIndex: pageIndex)
         if let hit = cache.object(forKey: k) { return hit }
         guard let page = doc.page(at: pageIndex) else { return nil }
-        let thumb = page.thumbnail(of: CGSize(width: 180, height: 240), for: .cropBox)
+        let thumb = page.thumbnail(of: CGSize(width: 900, height: 1260), for: .cropBox)
         cache.setObject(thumb, forKey: k)
         return thumb
     }

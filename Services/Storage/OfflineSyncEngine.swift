@@ -47,6 +47,7 @@ public final class OfflineSyncEngine: @unchecked Sendable {
     public var lastSyncMessage: String? = nil
     public var pendingUploadCount: Int = 0
     public var fileSyncStatuses: [String: ScanSyncStatus] = [:]
+    public var fileTransferProgress: [String: Double] = [:]
 
     // MARK: - État local de synchronisation (jamais envoyé sur le Cloud)
 
@@ -282,6 +283,7 @@ public final class OfflineSyncEngine: @unchecked Sendable {
                 if !deferHeavyPDFDownloads {
                     for (name, status) in self.fileSyncStatuses where status == .downloading || status == .uploading {
                         self.fileSyncStatuses[name] = .synced
+                        self.fileTransferProgress.removeValue(forKey: name)
                     }
                 }
             }
@@ -602,14 +604,21 @@ public final class OfflineSyncEngine: @unchecked Sendable {
                         let fileName = entry?.name ?? URL(fileURLWithPath: relPath).lastPathComponent
                         await MainActor.run {
                             self.fileSyncStatuses[fileName] = .downloading
+                            self.fileTransferProgress[fileName] = 0.0
                         }
                         group.addTask {
                             print("[OfflineSyncEngine] ⬇️ Téléchargement du devoir en cache : \(fileName)")
-                            if let data = try? await dropbox.readData(at: relPath) {
-                                try? await storageManager.localCacheProvider.writeData(data, to: relPath)
+                            let localURL = storageManager.localURL(for: relPath)
+                            do {
+                                try await dropbox.downloadFile(remotePath: relPath, to: localURL) { ratio in
+                                    Task { @MainActor in
+                                        self.fileTransferProgress[fileName] = ratio
+                                    }
+                                }
                                 return (relPath, entry, true)
+                            } catch {
+                                return (relPath, entry, false)
                             }
-                            return (relPath, entry, false)
                         }
                     }
                     var completed = 0
@@ -623,6 +632,7 @@ public final class OfflineSyncEngine: @unchecked Sendable {
                         )
                         await MainActor.run {
                             self.fileSyncStatuses[fileName] = .synced
+                            self.fileTransferProgress.removeValue(forKey: fileName)
                         }
                         if success {
                             state.pendingCloudPDFs.remove(relPath)
@@ -644,23 +654,30 @@ public final class OfflineSyncEngine: @unchecked Sendable {
                     for (relPath, fileName) in pdfsToUpload {
                         await MainActor.run {
                             self.fileSyncStatuses[fileName] = .uploading
+                            self.fileTransferProgress[fileName] = 0.0
                         }
                         group.addTask {
                             print("[OfflineSyncEngine] ⬆️ Upload du devoir vers Dropbox : \(fileName)")
-                            if let data = try? await storageManager.localCacheProvider.readData(at: relPath) {
-                                do {
-                                    try await dropbox.writeData(data, to: relPath)
-                                    return (relPath, fileName, true)
-                                } catch {
-                                    return (relPath, fileName, false)
-                                }
+                            let localURL = storageManager.localURL(for: relPath)
+                            guard FileManager.default.fileExists(atPath: localURL.path) else {
+                                return (relPath, fileName, false)
                             }
-                            return (relPath, fileName, false)
+                            do {
+                                _ = try await dropbox.uploadFile(localURL: localURL, remotePath: relPath) { ratio in
+                                    Task { @MainActor in
+                                        self.fileTransferProgress[fileName] = ratio
+                                    }
+                                }
+                                return (relPath, fileName, true)
+                            } catch {
+                                return (relPath, fileName, false)
+                            }
                         }
                     }
                     for await (relPath, fileName, success) in group {
                         await MainActor.run {
                             self.fileSyncStatuses[fileName] = .synced
+                            self.fileTransferProgress.removeValue(forKey: fileName)
                         }
                         if success {
                             state.pendingLocalPDFUploads.remove(relPath)
@@ -947,20 +964,28 @@ public final class OfflineSyncEngine: @unchecked Sendable {
                     group.addTask {
                         await MainActor.run {
                             self.fileSyncStatuses[fileName] = .downloading
+                            self.fileTransferProgress[fileName] = 0.0
                         }
                         print("[OfflineSyncEngine] ⬇️ Téléchargement du devoir en cache : \(fileName)")
                         let cloudPath = "\(folder)/\(fileName)"
+                        let localURL = storageManager.localURL(for: cloudPath)
                         var didDownload = false
-                        if let data = try? await storageManager.activeProvider.readData(at: cloudPath) {
-                            try? await storageManager.localCacheProvider.writeData(data, to: cloudPath)
+                        do {
+                            try await storageManager.activeProvider.downloadFile(remotePath: cloudPath, to: localURL) { ratio in
+                                Task { @MainActor in
+                                    self.fileTransferProgress[fileName] = ratio
+                                }
+                            }
                             if let cloudDate {
-                                let localURL = storageManager.localURL(for: cloudPath)
                                 try? FileManager.default.setAttributes([.modificationDate: cloudDate], ofItemAtPath: localURL.path)
                             }
                             didDownload = true
+                        } catch {
+                            didDownload = false
                         }
                         await MainActor.run {
                             self.fileSyncStatuses[fileName] = .synced
+                            self.fileTransferProgress.removeValue(forKey: fileName)
                         }
                         return (fileName, didDownload)
                     }
@@ -1005,12 +1030,19 @@ public final class OfflineSyncEngine: @unchecked Sendable {
                 print("[OfflineSyncEngine] ⬆️ Upload du devoir corrigé/annoté vers Cloud : \(localFile.name)")
                 await MainActor.run {
                     self.fileSyncStatuses[localFile.name] = .uploading
+                    self.fileTransferProgress[localFile.name] = 0.0
                 }
-                if let data = try? await storageManager.localCacheProvider.readData(at: localPath) {
-                    try? await storageManager.activeProvider.writeData(data, to: localPath)
+                let localURL = storageManager.localURL(for: localPath)
+                if FileManager.default.fileExists(atPath: localURL.path) {
+                    _ = try? await storageManager.activeProvider.uploadFile(localURL: localURL, remotePath: localPath) { ratio in
+                        Task { @MainActor in
+                            self.fileTransferProgress[localFile.name] = ratio
+                        }
+                    }
                 }
                 await MainActor.run {
                     self.fileSyncStatuses[localFile.name] = .synced
+                    self.fileTransferProgress.removeValue(forKey: localFile.name)
                 }
             }
         }

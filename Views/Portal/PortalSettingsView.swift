@@ -23,6 +23,7 @@ public struct PortalSettingsView: View {
     @State private var subtitle: String = ""
     @State private var selectedTheme: String = "emeraude"
     @State private var selectedIconMode: String = "default" // "default" ou "custom"
+    @State private var useStudentLogin: Bool = true
 
     // Sauvegarde en direct (Auto-Save en tâche de fond)
     @State private var autoSaveTask: Task<Void, Never>? = nil
@@ -153,6 +154,21 @@ public struct PortalSettingsView: View {
         }
         .onChange(of: subtitle) { _, _ in
             if !isInitialLoading { scheduleDebouncedAutoSave() }
+        }
+        .onChange(of: useStudentLogin) { _, newValue in
+            guard !isInitialLoading else { return }
+            if newValue {
+                let missingCount = appState.students.filter {
+                    $0.login.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }.count
+                if !appState.students.isEmpty && missingCount > 0 {
+                    useStudentLogin = false
+                    errorMessage = "Impossible d'activer l'identifiant : \(missingCount) élève(s) n'ont pas d'identifiant renseigné dans la base élèves."
+                    showErrorAlert = true
+                    return
+                }
+            }
+            triggerImmediateAutoSave()
         }
         .onChange(of: appState.isOnline) { _, isOnline in
             if isOnline {
@@ -703,6 +719,19 @@ public struct PortalSettingsView: View {
                 }
             }
 
+            // C2. Authentification avec ou sans identifiant élève
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Utiliser l'identifiant de l'élève (en plus du mot de passe)", isOn: $useStudentLogin)
+                    .font(.subheadline.weight(.medium))
+
+                if !useStudentLogin {
+                    Text("Connexion simplifiée par mot de passe uniquement (chaque élève doit avoir un mot de passe unique).")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+            .padding(.top, 2)
+
             // D. Pied du bloc : Sauvegarde en direct (Auto-Save)
             HStack(alignment: .center) {
                 Spacer()
@@ -1044,37 +1073,39 @@ public struct PortalSettingsView: View {
                     alignment: .bottom
                 )
 
-                // Champ Identifiant élève
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "person.fill")
-                            .font(.system(size: 11))
-                            .foregroundColor(currentTheme.accentColor)
-                        Text("IDENTIFIANT ÉLÈVE")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(Color.white.opacity(0.85))
-                            .tracking(0.5)
-                    }
+                // Champ Identifiant élève (masqué en mode mot de passe seul)
+                if useStudentLogin {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "person.fill")
+                                .font(.system(size: 11))
+                                .foregroundColor(currentTheme.accentColor)
+                            Text("IDENTIFIANT ÉLÈVE")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(Color.white.opacity(0.85))
+                                .tracking(0.5)
+                        }
 
-                    HStack {
-                        Text("Votre identifiant")
-                            .font(.system(size: 13))
-                            .foregroundColor(Color.white.opacity(0.35))
-                        Spacer()
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(Color.white.opacity(0.07))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color.white.opacity(0.16), lineWidth: 1)
-                    )
+                        HStack {
+                            Text("Votre identifiant")
+                                .font(.system(size: 13))
+                                .foregroundColor(Color.white.opacity(0.35))
+                            Spacer()
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Color.white.opacity(0.07))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(Color.white.opacity(0.16), lineWidth: 1)
+                        )
 
-                    Text("Transmis par votre enseignant")
-                        .font(.system(size: 10))
-                        .foregroundColor(Color.white.opacity(0.5))
-                        .padding(.leading, 2)
+                        Text("Transmis par votre enseignant")
+                            .font(.system(size: 10))
+                            .foregroundColor(Color.white.opacity(0.5))
+                            .padding(.leading, 2)
+                    }
                 }
 
                 // Champ Mot de passe
@@ -1182,6 +1213,7 @@ public struct PortalSettingsView: View {
         subtitle = appState.settings.portalSubtitle
         selectedTheme = appState.settings.portalTheme.isEmpty ? "emeraude" : appState.settings.portalTheme
         selectedIconMode = appState.settings.portalIcon.isEmpty ? "default" : appState.settings.portalIcon
+        useStudentLogin = appState.settings.portalUseStudentLogin
 
         Task {
             let data = await appState.storageManager.loadPortalIconData()
@@ -1223,6 +1255,7 @@ public struct PortalSettingsView: View {
         updated.portalSubtitle = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.portalTheme = selectedTheme
         updated.portalIcon = selectedIconMode
+        updated.portalUseStudentLogin = useStudentLogin
         updated.touchModification()
 
         try? await appState.storageManager.saveSettings(updated)
@@ -1267,6 +1300,34 @@ public struct PortalSettingsView: View {
             return
         }
 
+        if useStudentLogin {
+            let missingLogins = appState.students.filter {
+                $0.login.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }.count
+            if missingLogins > 0 {
+                errorMessage = "\(missingLogins) élève(s) n'ont pas d'identifiant renseigné. Complétez les identifiants ou désactivez l'option d'identifiant."
+                showErrorAlert = true
+                return
+            }
+        } else {
+            let emptyPasswords = appState.students.filter {
+                $0.password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }.count
+            if emptyPasswords > 0 {
+                errorMessage = "\(emptyPasswords) élève(s) n'ont pas de mot de passe renseigné."
+                showErrorAlert = true
+                return
+            }
+            let normalizedPasswords = appState.students.map {
+                $0.password.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            if Set(normalizedPasswords).count != normalizedPasswords.count {
+                errorMessage = "En mode mot de passe seul, chaque élève doit avoir un mot de passe unique (des doublons ont été détectés)."
+                showErrorAlert = true
+                return
+            }
+        }
+
         isGenerating = true
         appState.isPortalGenerating = true
         dataSyncStatus = .generating
@@ -1279,9 +1340,11 @@ public struct PortalSettingsView: View {
         updated.portalSubtitle = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.portalTheme = selectedTheme
         updated.portalIcon = selectedIconMode
+        updated.portalUseStudentLogin = useStudentLogin
         updated.touchModification()
 
         let useCustom = (selectedIconMode == "custom" && customAvatarData != nil)
+        let currentUseStudentLogin = useStudentLogin
 
         Task {
             do {
@@ -1292,7 +1355,8 @@ public struct PortalSettingsView: View {
                     title: updated.portalTitle,
                     subtitle: updated.portalSubtitle,
                     theme: updated.portalTheme,
-                    useCustomIcon: useCustom
+                    useCustomIcon: useCustom,
+                    useStudentLogin: currentUseStudentLogin
                 ) { progress, status in
                     Task { @MainActor in
                         self.generationProgress = progress
@@ -1515,6 +1579,12 @@ public struct PortalSettingsView: View {
         // 4. Mode d'icône (défaut vs personnalisée)
         let generatedIconMode = (json["iconMode"] as? String) ?? "default"
         if generatedIconMode != selectedIconMode {
+            return false
+        }
+
+        // 4b. Mode d'authentification (avec ou sans identifiant élève)
+        let generatedUseLogin = (json["useStudentLogin"] as? Bool) ?? true
+        if generatedUseLogin != useStudentLogin {
             return false
         }
 

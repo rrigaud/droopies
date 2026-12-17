@@ -865,8 +865,49 @@ public final class DropboxStorageProvider: CloudAccountConfigurableProvider, @un
     }
 
     public func downloadFile(remotePath: String, to localURL: URL) async throws {
-        let data = try await readData(at: remotePath)
-        try data.write(to: localURL)
+        try await downloadFile(remotePath: remotePath, to: localURL, progress: nil)
+    }
+
+    public func downloadFile(remotePath: String, to localURL: URL, progress: ((Double) -> Void)?) async throws {
+        let normalizedPath = normalizeRemotePath(remotePath)
+        let apiArg = ["path": normalizedPath]
+        let apiArgData = try JSONSerialization.data(withJSONObject: apiArg)
+        let argString = String(data: apiArgData, encoding: .utf8) ?? "{}"
+
+        func buildRequest(token: String) -> URLRequest {
+            var request = URLRequest(url: URL(string: "https://content.dropboxapi.com/2/files/download")!)
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue(argString, forHTTPHeaderField: "Dropbox-API-Arg")
+            return request
+        }
+
+        var token = try await getValidAccessToken()
+        var (tempURL, http) = try await CloudDownloadHelper.downloadToTempFile(
+            request: buildRequest(token: token),
+            progress: progress
+        )
+
+        if http.statusCode == 401 {
+            try? FileManager.default.removeItem(at: tempURL)
+            token = try await refreshAccessToken()
+            (tempURL, http) = try await CloudDownloadHelper.downloadToTempFile(
+                request: buildRequest(token: token),
+                progress: progress
+            )
+            if http.statusCode == 401 {
+                try? FileManager.default.removeItem(at: tempURL)
+                throw StorageError.unauthorized
+            }
+        }
+
+        guard (200...299).contains(http.statusCode) else {
+            try? FileManager.default.removeItem(at: tempURL)
+            throw StorageError.fileNotFound(path: remotePath)
+        }
+
+        try CloudDownloadHelper.moveTempFile(tempURL, to: localURL)
+        progress?(1.0)
     }
 
     public func deleteItem(at path: String) async throws {

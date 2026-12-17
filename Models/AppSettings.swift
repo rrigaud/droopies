@@ -14,6 +14,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public var portalSubtitle: String
     public var portalTheme: String
     public var portalIcon: String
+    public var portalUseStudentLogin: Bool
     public var portalLastGeneratedAt: String?
     public var studentsLastSyncedAt: String?
     public var studentsLastModifiedAt: String?
@@ -123,6 +124,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         portalSubtitle: String = "Évaluations & Documents de la classe",
         portalTheme: String = "emeraude",
         portalIcon: String = "Icon-portail.png",
+        portalUseStudentLogin: Bool = true,
         portalLastGeneratedAt: String? = nil,
         studentsLastSyncedAt: String? = nil,
         studentsLastModifiedAt: String? = nil,
@@ -135,6 +137,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.portalSubtitle = portalSubtitle
         self.portalTheme = portalTheme
         self.portalIcon = portalIcon
+        self.portalUseStudentLogin = portalUseStudentLogin
         self.portalLastGeneratedAt = portalLastGeneratedAt
         self.studentsLastSyncedAt = studentsLastSyncedAt
         self.studentsLastModifiedAt = studentsLastModifiedAt
@@ -150,6 +153,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         case portalSubtitle
         case portalTheme
         case portalIcon
+        case portalUseStudentLogin
         case portalLastGeneratedAt
         case studentsLastSyncedAt
         case studentsLastModifiedAt
@@ -163,6 +167,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.portalSubtitle = (try? container.decode(String.self, forKey: .portalSubtitle)) ?? "Évaluations & Documents de la classe"
         self.portalTheme = (try? container.decode(String.self, forKey: .portalTheme)) ?? "emeraude"
         self.portalIcon = (try? container.decode(String.self, forKey: .portalIcon)) ?? "Icon-portail.png"
+        self.portalUseStudentLogin = (try? container.decode(Bool.self, forKey: .portalUseStudentLogin)) ?? true
         self.portalLastGeneratedAt = try? container.decode(String.self, forKey: .portalLastGeneratedAt)
         self.studentsLastSyncedAt = try? container.decode(String.self, forKey: .studentsLastSyncedAt)
         self.studentsLastModifiedAt = try? container.decode(String.self, forKey: .studentsLastModifiedAt)
@@ -179,6 +184,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         try container.encode(portalSubtitle, forKey: .portalSubtitle)
         try container.encode(portalTheme, forKey: .portalTheme)
         try container.encode(portalIcon, forKey: .portalIcon)
+        try container.encode(portalUseStudentLogin, forKey: .portalUseStudentLogin)
         try container.encodeIfPresent(portalLastGeneratedAt, forKey: .portalLastGeneratedAt)
         try container.encodeIfPresent(studentsLastSyncedAt, forKey: .studentsLastSyncedAt)
         try container.encodeIfPresent(studentsLastModifiedAt, forKey: .studentsLastModifiedAt)

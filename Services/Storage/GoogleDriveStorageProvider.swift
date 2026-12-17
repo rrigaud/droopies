@@ -1018,8 +1018,57 @@ public final class GoogleDriveStorageProvider: CloudAccountConfigurableProvider,
     }
 
     public func downloadFile(remotePath: String, to localURL: URL) async throws {
-        let data = try await readData(at: remotePath)
-        try data.write(to: localURL)
+        try await downloadFile(remotePath: remotePath, to: localURL, progress: nil)
+    }
+
+    public func downloadFile(remotePath: String, to localURL: URL, progress: ((Double) -> Void)?) async throws {
+        let normalizedPath = normalizeRemotePath(remotePath)
+        guard let file = try await resolveAbsoluteItem(at: normalizedPath, foldersOnly: false) else {
+            throw StorageError.fileNotFound(path: remotePath)
+        }
+
+        func buildRequest(token: String) -> URLRequest {
+            var req = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files/\(file.id)?alt=media")!)
+            req.httpMethod = "GET"
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            return req
+        }
+
+        let expectedSize = file.size.flatMap(Int64.init)
+        var token = try await getValidAccessToken()
+        var (tempURL, http) = try await CloudDownloadHelper.downloadToTempFile(
+            request: buildRequest(token: token),
+            expectedSize: expectedSize,
+            progress: progress
+        )
+
+        if http.statusCode == 401 {
+            try? FileManager.default.removeItem(at: tempURL)
+            token = try await refreshAccessToken()
+            (tempURL, http) = try await CloudDownloadHelper.downloadToTempFile(
+                request: buildRequest(token: token),
+                expectedSize: expectedSize,
+                progress: progress
+            )
+            if http.statusCode == 401 {
+                try? FileManager.default.removeItem(at: tempURL)
+                throw StorageError.unauthorized
+            }
+        }
+
+        if http.statusCode == 404 {
+            try? FileManager.default.removeItem(at: tempURL)
+            await hierarchyCache.invalidate(prefix: normalizedPath)
+            throw StorageError.fileNotFound(path: remotePath)
+        }
+
+        guard (200...299).contains(http.statusCode) else {
+            try? FileManager.default.removeItem(at: tempURL)
+            throw StorageError.serverError(statusCode: http.statusCode, message: "Erreur téléchargement Google Drive (\(remotePath))")
+        }
+
+        try CloudDownloadHelper.moveTempFile(tempURL, to: localURL)
+        progress?(1.0)
     }
 
     // MARK: - Suppression, Déplacement & Liens de Partage Élèves

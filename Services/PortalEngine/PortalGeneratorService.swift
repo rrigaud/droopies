@@ -140,6 +140,7 @@ public final class PortalGeneratorService: Sendable {
         subtitle: String,
         theme: String,
         useCustomIcon: Bool = true,
+        useStudentLogin: Bool = true,
         onProgress: (@Sendable (Double, String) -> Void)? = nil
     ) async throws -> PortalGenerationResult {
         guard !students.isEmpty else {
@@ -199,12 +200,14 @@ public final class PortalGeneratorService: Sendable {
         let total = Double(students.count)
 
         for (idx, s) in students.enumerated() {
-            let normLogin = s.login.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard !normLogin.isEmpty else { continue }
             let normPwd = s.password.trimmingCharacters(in: .whitespacesAndNewlines)
+            let normLogin = s.login.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
-            let digest = SHA256.hash(data: Data(normLogin.utf8))
-            let loginHash = digest.map { String(format: "%02x", $0) }.joined()
+            if useStudentLogin {
+                guard !normLogin.isEmpty else { continue }
+            } else {
+                guard !normPwd.isEmpty else { continue }
+            }
 
             let payload = StudentPayload(
                 name: s.name,
@@ -214,8 +217,12 @@ public final class PortalGeneratorService: Sendable {
             )
 
             let enc = try Self.encryptStudentData(password: normPwd, payload: payload)
+            let hashInput = useStudentLogin ? normLogin : "\(enc.s):\(normPwd)"
+            let digest = SHA256.hash(data: Data(hashInput.utf8))
+            let entryHash = digest.map { String(format: "%02x", $0) }.joined()
+
             encryptedStudents.append(EncryptedStudentEntry(
-                h: loginHash,
+                h: entryHash,
                 s: enc.s,
                 iv: enc.iv,
                 c: enc.c
@@ -232,6 +239,7 @@ public final class PortalGeneratorService: Sendable {
             portalTitle: cleanTitle,
             portalSubtitle: cleanSubtitle,
             documentsUrl: documentsUrl,
+            useStudentLogin: useStudentLogin,
             students: encryptedStudents
         )
         try await provider.writeData(Data(dataJs.utf8), to: "\(outDir)/scripts/data.js")
@@ -286,6 +294,7 @@ public final class PortalGeneratorService: Sendable {
             "title": cleanTitle,
             "subtitle": cleanSubtitle,
             "iconMode": useCustomIcon ? "custom" : "default",
+            "useStudentLogin": useStudentLogin,
             "studentsDigest": studentsDigest
         ]
         let versionData = try JSONSerialization.data(withJSONObject: versionPayload, options: [.prettyPrinted, .sortedKeys])
@@ -307,6 +316,7 @@ public final class PortalGeneratorService: Sendable {
         portalTitle: String,
         portalSubtitle: String,
         documentsUrl: String,
+        useStudentLogin: Bool = true,
         students: [EncryptedStudentEntry]
     ) -> String {
         let encoder = JSONEncoder()
@@ -324,6 +334,7 @@ const PortalData = {
   portalTitle: \(titleJson),
   portalSubtitle: \(subtitleJson),
   documentsUrl: \(docUrlJson),
+  useStudentLogin: \(useStudentLogin ? "true" : "false"),
   students: \(studentsJson)
 };
 """
@@ -1018,7 +1029,12 @@ body {
   // Sélecteurs
   const formLogin = document.getElementById('formLogin');
   const dashStudent = document.getElementById('dashStudent');
+  const loginFormGroup = document.getElementById('loginFormGroup');
   const inputLogin = document.getElementById('inputLogin');
+  const useStudentLogin = (typeof PortalData !== 'undefined' && PortalData.useStudentLogin === false) ? false : true;
+  if (!useStudentLogin && loginFormGroup) {
+    loginFormGroup.style.display = 'none';
+  }
   const inputPassword = document.getElementById('inputPassword');
   const btnLogin = document.getElementById('btnLogin');
   const btnTogglePwd = document.getElementById('btnTogglePwd');
@@ -1098,11 +1114,16 @@ body {
   // Connexion de l'élève
   async function handleLogin() {
     errorBox.style.display = 'none';
-    const login = inputLogin.value.trim().toLowerCase();
+    const login = inputLogin ? inputLogin.value.trim().toLowerCase() : '';
     const password = inputPassword.value.trim();
 
-    if (!login || !password) {
+    if (useStudentLogin && (!login || !password)) {
       errorBox.innerText = 'Veuillez renseigner votre identifiant et votre mot de passe.';
+      errorBox.style.display = 'block';
+      return;
+    }
+    if (!useStudentLogin && !password) {
+      errorBox.innerText = 'Veuillez renseigner votre mot de passe.';
       errorBox.style.display = 'block';
       return;
     }
@@ -1111,11 +1132,22 @@ body {
       btnLogin.disabled = true;
       btnLogin.innerHTML = '<span>Déchiffrement AES...</span>';
 
-      const hashedLogin = await sha256(login);
-      const studentEntry = (PortalData.students || []).find((s) => s.h === hashedLogin);
+      let studentEntry = null;
+      if (useStudentLogin) {
+        const hashedLogin = await sha256(login);
+        studentEntry = (PortalData.students || []).find((s) => s.h === hashedLogin);
+      } else {
+        for (const s of (PortalData.students || [])) {
+          const candidateHash = await sha256(s.s + ':' + password);
+          if (candidateHash === s.h) {
+            studentEntry = s;
+            break;
+          }
+        }
+      }
 
       if (!studentEntry) {
-        throw new Error('Identifiant ou mot de passe incorrect.');
+        throw new Error(useStudentLogin ? 'Identifiant ou mot de passe incorrect.' : 'Mot de passe incorrect.');
       }
 
       // Tentative de déchiffrement avec le mot de passe fourni
@@ -1151,7 +1183,7 @@ body {
       dashStudent.style.display = 'block';
       if (btnPwa) btnPwa.style.display = 'none';
     } catch (err) {
-      errorBox.innerText = 'Identifiant ou mot de passe incorrect.';
+      errorBox.innerText = useStudentLogin ? 'Identifiant ou mot de passe incorrect.' : 'Mot de passe incorrect.';
       errorBox.style.display = 'block';
     } finally {
       btnLogin.disabled = false;
@@ -1163,9 +1195,11 @@ body {
   inputPassword.addEventListener('keyup', (e) => {
     if (e.key === 'Enter') handleLogin();
   });
-  inputLogin.addEventListener('keyup', (e) => {
-    if (e.key === 'Enter') inputPassword.focus();
-  });
+  if (inputLogin) {
+    inputLogin.addEventListener('keyup', (e) => {
+      if (e.key === 'Enter') inputPassword.focus();
+    });
+  }
 
   btnLogout.addEventListener('click', () => {
     dashStudent.style.display = 'none';
@@ -1321,7 +1355,7 @@ body {
         </span>
       </div>
 
-      <div class="form-group">
+      <div id="loginFormGroup" class="form-group">
         <label class="form-label" for="inputLogin">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           Identifiant élève
@@ -1340,7 +1374,7 @@ body {
         <div class="input-hint">Transmis par votre enseignant</div>
       </div>
 
-      <div class="form-group">
+      <div id="loginFormGroup" class="form-group">
         <label class="form-label" for="inputPassword">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           Mot de passe

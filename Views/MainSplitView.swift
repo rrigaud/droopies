@@ -643,6 +643,7 @@ public struct MainSplitView: View {
                 }
             }
         } else if activeScreen == .mosaic, let activeScan = appState.activeCorrectionScan {
+            let isEvaluationComplete = appState.evaluationsMetadata[activeScan.rawFileName]?.isEffectivelyCompleted == true
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     pendingDistributionFromStudio = activeScan
@@ -655,6 +656,7 @@ public struct MainSplitView: View {
                 .labelStyle(.iconOnly)
                 #endif
                 .buttonStyle(.borderedProminent)
+                .tint(isEvaluationComplete ? Color(hex: "10B981") : nil)
                 .disabled(!appState.isOnline)
                 .help(appState.isOnline ? "Distribuer cette évaluation" : "Distribution impossible hors ligne")
             }

@@ -244,6 +244,7 @@ public struct StudentLabelsView: View {
 
         let targets = studentsToDisplay
         let url = portalURL
+        let useLogin = appState.settings.portalUseStudentLogin
         guard !targets.isEmpty else {
             generatedPDFDocument = nil
             return
@@ -253,7 +254,8 @@ public struct StudentLabelsView: View {
         let doc = await Task.detached(priority: .userInitiated) {
             StudentLabelsPDFGenerator.generatePDFDocument(
                 students: targets,
-                portalURL: url
+                portalURL: url,
+                useStudentLogin: useLogin
             )
         }.value
 
@@ -288,7 +290,12 @@ public struct StudentLabelsView: View {
         defer { isSavingPDF = false }
 
         let targets = studentsToDisplay
-        guard let pdfData = StudentLabelsPDFGenerator.generatePDFData(students: targets, portalURL: portalURL) else {
+        let useLogin = appState.settings.portalUseStudentLogin
+        guard let pdfData = StudentLabelsPDFGenerator.generatePDFData(
+            students: targets,
+            portalURL: portalURL,
+            useStudentLogin: useLogin
+        ) else {
             showToast("Erreur lors de la génération du PDF.")
             return
         }

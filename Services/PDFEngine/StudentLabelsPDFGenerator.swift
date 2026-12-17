@@ -114,9 +114,15 @@ public final class StudentLabelsPDFGenerator: @unchecked Sendable {
     public static func generatePDFDocument(
         students: [Student],
         portalURL: String,
-        schoolYear: String = AppSettings.currentSchoolYear
+        schoolYear: String = AppSettings.currentSchoolYear,
+        useStudentLogin: Bool = true
     ) -> PDFDocument? {
-        guard let data = generatePDFData(students: students, portalURL: portalURL, schoolYear: schoolYear) else {
+        guard let data = generatePDFData(
+            students: students,
+            portalURL: portalURL,
+            schoolYear: schoolYear,
+            useStudentLogin: useStudentLogin
+        ) else {
             return nil
         }
         return PDFDocument(data: data)
@@ -126,7 +132,8 @@ public final class StudentLabelsPDFGenerator: @unchecked Sendable {
     public static func generatePDFData(
         students: [Student],
         portalURL: String,
-        schoolYear: String = AppSettings.currentSchoolYear
+        schoolYear: String = AppSettings.currentSchoolYear,
+        useStudentLogin: Bool = true
     ) -> Data? {
         guard !students.isEmpty else { return nil }
 
@@ -173,7 +180,8 @@ public final class StudentLabelsPDFGenerator: @unchecked Sendable {
                         in: context,
                         rect: cardRect,
                         student: student,
-                        portalURL: portalURL
+                        portalURL: portalURL,
+                        useStudentLogin: useStudentLogin
                     )
                 }
 
@@ -196,7 +204,8 @@ public final class StudentLabelsPDFGenerator: @unchecked Sendable {
         in context: CGContext,
         rect: CGRect,
         student: Student,
-        portalURL: String
+        portalURL: String,
+        useStudentLogin: Bool = true
     ) {
         context.saveGState()
 
@@ -271,7 +280,9 @@ public final class StudentLabelsPDFGenerator: @unchecked Sendable {
         let qrRect = CGRect(x: qrX, y: qrY, width: qrSize, height: qrSize)
 
         // Valeur du QR code : lien de partage direct Cloud de l'élève
-        let qrPayload = student.urlDropbox.isEmpty ? "\(portalURL)?id=\(student.login)" : student.urlDropbox
+        let qrPayload = student.urlDropbox.isEmpty
+            ? (useStudentLogin ? "\(portalURL)?id=\(student.login)" : portalURL)
+            : student.urlDropbox
         if let qrCGImage = generateQRCode(from: qrPayload, size: qrSize) {
             // Fond blanc sous le QR code avec bordure fine
             let qrBgPath = CGPath(roundedRect: qrRect.insetBy(dx: -2, dy: -2), cornerWidth: 4, cornerHeight: 4, transform: nil)
@@ -291,9 +302,9 @@ public final class StudentLabelsPDFGenerator: @unchecked Sendable {
             context.restoreGState()
         }
 
-        // 4. Bloc d'Accès à droite (Portail web, Identifiant, Mot de passe)
+        // 4. Bloc d'Accès à droite (Portail web, [Identifiant], Mot de passe)
         let textX = qrRect.maxX + 12.0
-        var currentY = rect.minY + headerHeight + 10.0
+        var currentY = rect.minY + headerHeight + (useStudentLogin ? 10.0 : 18.0)
 
         // A. Portail web
         drawText("Portail web :", x: textX, y: currentY, fontSize: 7.5, style: .bold, color: colorSubText, in: context)
@@ -301,14 +312,16 @@ public final class StudentLabelsPDFGenerator: @unchecked Sendable {
 
         let cleanPortal = portalURL.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
         drawText(cleanPortal, x: textX, y: currentY, fontSize: 8.5, style: .bold, color: colorNavy, in: context)
-        currentY += 16.0
+        currentY += useStudentLogin ? 16.0 : 22.0
 
-        // B. Identifiant
-        drawText("Identifiant :", x: textX, y: currentY, fontSize: 7.5, style: .bold, color: colorSubText, in: context)
-        currentY += 10.0
+        // B. Identifiant (uniquement si activé dans les réglages du portail)
+        if useStudentLogin {
+            drawText("Identifiant :", x: textX, y: currentY, fontSize: 7.5, style: .bold, color: colorSubText, in: context)
+            currentY += 10.0
 
-        drawText(student.login, x: textX, y: currentY, fontSize: 10.0, style: .mono, color: colorDarkText, in: context)
-        currentY += 16.0
+            drawText(student.login, x: textX, y: currentY, fontSize: 10.0, style: .mono, color: colorDarkText, in: context)
+            currentY += 16.0
+        }
 
         // C. Mot de passe
         drawText("Mot de passe :", x: textX, y: currentY, fontSize: 7.5, style: .bold, color: colorSubText, in: context)

@@ -347,8 +347,8 @@ public final class NextcloudStorageProvider: CloudAccountConfigurableProvider, @
         applyBasicAuth(&request)
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
 
-        progress?(0.1)
-        let (respData, response) = try await session.upload(for: request, fromFile: localURL)
+        let delegate = CloudUploadProgressDelegate(onProgress: progress)
+        let (respData, response) = try await session.upload(for: request, fromFile: localURL, delegate: delegate)
         try validateHTTP(response, data: respData, accepted: [200, 201, 204])
         progress?(1.0)
 
@@ -363,6 +363,10 @@ public final class NextcloudStorageProvider: CloudAccountConfigurableProvider, @
     }
 
     public func downloadFile(remotePath: String, to localURL: URL) async throws {
+        try await downloadFile(remotePath: remotePath, to: localURL, progress: nil)
+    }
+
+    public func downloadFile(remotePath: String, to localURL: URL, progress: ((Double) -> Void)?) async throws {
         let components = try resolvedComponents(for: remotePath)
         let url = try webdavURL(forContainerRelativeComponents: components)
 
@@ -370,18 +374,23 @@ public final class NextcloudStorageProvider: CloudAccountConfigurableProvider, @
         request.httpMethod = "GET"
         applyBasicAuth(&request)
 
-        let (tempURL, response) = try await session.download(for: request)
-        if let http = response as? HTTPURLResponse, http.statusCode == 404 {
+        let (tempURL, http) = try await CloudDownloadHelper.downloadToTempFile(
+            request: request,
+            progress: progress
+        )
+        if http.statusCode == 404 {
+            try? FileManager.default.removeItem(at: tempURL)
             throw StorageError.fileNotFound(path: remotePath)
         }
-        try validateHTTP(response, data: Data(), accepted: [200, 206])
-
-        let parent = localURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-        if FileManager.default.fileExists(atPath: localURL.path) {
-            try FileManager.default.removeItem(at: localURL)
+        do {
+            try validateHTTP(http, data: Data(), accepted: [200, 206])
+        } catch {
+            try? FileManager.default.removeItem(at: tempURL)
+            throw error
         }
-        try FileManager.default.moveItem(at: tempURL, to: localURL)
+
+        try CloudDownloadHelper.moveTempFile(tempURL, to: localURL)
+        progress?(1.0)
     }
 
     // MARK: - OCS Sharing API (Liens publics élèves)
