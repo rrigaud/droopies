@@ -248,6 +248,90 @@ public final class StorageManager: @unchecked Sendable {
         }
     }
 
+    // MARK: - Gestion des Tampons Personnalisés & Stickers PNG (`Configuration/stamps.json` + `Configuration/Stickers/`)
+
+    public func loadLocalCustomStampsConfigSync() -> CustomStampsConfig {
+        let localURL = localURL(for: "Configuration/stamps.json")
+        guard let data = try? Data(contentsOf: localURL),
+              let decoded = try? JSONDecoder().decode(CustomStampsConfig.self, from: data) else {
+            return CustomStampsConfig()
+        }
+        return decoded
+    }
+
+    public func loadCustomStampsConfig() async -> CustomStampsConfig {
+        let path = "Configuration/stamps.json"
+        if NetworkMonitor.shared.isOnline,
+           !(activeProvider is LocalStorageProvider),
+           let remoteData = try? await activeProvider.readData(at: path),
+           let decoded = try? JSONDecoder().decode(CustomStampsConfig.self, from: remoteData) {
+            try? await localCacheProvider.createDirectory(at: "Configuration")
+            try? await localCacheProvider.writeData(remoteData, to: path)
+            return decoded
+        }
+        return loadLocalCustomStampsConfigSync()
+    }
+
+    public func saveCustomStampsConfig(_ config: CustomStampsConfig) async {
+        try? await localCacheProvider.createDirectory(at: "Configuration")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(config) else { return }
+        try? await localCacheProvider.writeData(data, to: "Configuration/stamps.json")
+        if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
+            try? await activeProvider.createDirectory(at: "Configuration")
+            try? await activeProvider.writeData(data, to: "Configuration/stamps.json")
+        }
+    }
+
+    public func saveImportedSticker(data: Data, fileName: String) async throws -> String {
+        let sanitized = fileName
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "\\", with: "_")
+        let relPath = "Configuration/Stickers/\(sanitized)"
+        try? await localCacheProvider.createDirectory(at: "Configuration/Stickers")
+        try await localCacheProvider.writeData(data, to: relPath)
+        if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
+            try? await activeProvider.createDirectory(at: "Configuration/Stickers")
+            try await activeProvider.writeData(data, to: relPath)
+        }
+        return sanitized
+    }
+
+    public func deleteImportedSticker(fileName: String) async {
+        let relPath = "Configuration/Stickers/\(fileName)"
+        try? await localCacheProvider.deleteItem(at: relPath)
+        if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
+            try? await activeProvider.deleteItem(at: relPath)
+        }
+    }
+
+    public func syncImportedStickersIfNeeded(_ fileNames: [String]) async {
+        guard NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) else { return }
+        try? await localCacheProvider.createDirectory(at: "Configuration/Stickers")
+        for name in fileNames {
+            let relPath = "Configuration/Stickers/\(name)"
+            let local = localURL(for: relPath)
+            if !FileManager.default.fileExists(atPath: local.path),
+               let data = try? await activeProvider.readData(at: relPath) {
+                try? await localCacheProvider.writeData(data, to: relPath)
+            }
+        }
+    }
+
+    public nonisolated func stickerImageData(for stamp: StampDefinition) -> Data? {
+        guard let fileName = stamp.stickerFileName, !fileName.isEmpty else { return nil }
+        if stamp.isBuiltInSticker == true {
+            let base = (fileName as NSString).deletingPathExtension
+            let ext = (fileName as NSString).pathExtension
+            if let bundleURL = Bundle.main.url(forResource: base, withExtension: ext.isEmpty ? "png" : ext) {
+                return try? Data(contentsOf: bundleURL)
+            }
+        }
+        let local = localURL(for: "Configuration/Stickers/\(fileName)")
+        return try? Data(contentsOf: local)
+    }
+
     // MARK: - Gestion de `Configuration/evaluations.json` (Métadonnées & Progression)
 
     /// Charge de manière synchrone et instantanée les métadonnées depuis le cache local (0 ms de latence)

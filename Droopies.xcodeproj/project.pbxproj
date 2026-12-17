@@ -11,6 +11,17 @@
 		07364B8A28114FBC9BBC34E5 /* GlassComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F51FD117BE3047188F97D511 /* GlassComponents.swift */; };
 		1925E10E36E34141819607E4 /* MainSplitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19FFE027978945F18AC6ADF7 /* MainSplitView.swift */; };
 		1A08E039EF474DE3B83CC29C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B4E43E30C77745679D9CE033 /* Assets.xcassets */; };
+		F10000010000000000000001 /* Caveat.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000001 /* Caveat.ttf */; };
+		F10000010000000000000002 /* DancingScript.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000002 /* DancingScript.ttf */; };
+		F10000010000000000000003 /* HomemadeApple-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000003 /* HomemadeApple-Regular.ttf */; };
+		F10000010000000000000004 /* Kalam-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000004 /* Kalam-Regular.ttf */; };
+		F10000010000000000000005 /* PatrickHand-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000005 /* PatrickHand-Regular.ttf */; };
+		F10000020000000000000001 /* sticker_attention.png in Resources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000001 /* sticker_attention.png */; };
+		F10000020000000000000002 /* sticker_bonne_idee.png in Resources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000002 /* sticker_bonne_idee.png */; };
+		F10000020000000000000003 /* sticker_bravo_star.png in Resources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000003 /* sticker_bravo_star.png */; };
+		F10000020000000000000004 /* sticker_en_progres.png in Resources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000004 /* sticker_en_progres.png */; };
+		F10000020000000000000005 /* sticker_top.png in Resources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000005 /* sticker_top.png */; };
+		F10000020000000000000006 /* sticker_valide.png in Resources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000006 /* sticker_valide.png */; };
 		2012EA8E6758470195806EB5 /* StudentMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64922686CF6848C0A2274ADB /* StudentMatcher.swift */; };
 		21EBF3AEE3394C2F91F8FE17 /* ClassGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = F559E7A374E1461EAF64806C /* ClassGroup.swift */; };
 		265DCDF769934361A4017FFA /* Step3IdentificationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8312EEFA4B5C42F08C19A8CA /* Step3IdentificationView.swift */; };
@@ -23,6 +34,7 @@
 		45EC7221B5A248EE861FF9E7 /* SplashSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6577559343D54C62B42441AB /* SplashSetupView.swift */; };
 		480C9D140580414D92918FB9 /* TeacherMemoSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6D42A7EFBC246B4A8FF882B /* TeacherMemoSheet.swift */; };
 		4978B7FCAB6449708C694DB0 /* Step1CorrectionStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B2D2F480C204719B6692035 /* Step1CorrectionStudioView.swift */; };
+		F10000030000000000000001 /* StampEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000030000000000000001 /* StampEditorSheet.swift */; };
 		537867D3868D4658AA1A0A15 /* PasswordGenerationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03E4DA8043C345B9AF8D1E75 /* PasswordGenerationSheet.swift */; };
 		545E01E603F84AEBB785FADD /* StudentCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DC25795628E4D42BC9B1C1A /* StudentCopy.swift */; };
 		5A9CA36F49A04B49882A382C /* LocalStorageProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D823552C1BF84CB6AF694448 /* LocalStorageProvider.swift */; };
@@ -78,6 +90,7 @@
 		235D8B38335E4AEBB39E055D /* PDFEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFEngine.swift; sourceTree = "<group>"; };
 		2A527B78E81C44B28F4251AE /* DropboxOAuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropboxOAuthManager.swift; sourceTree = "<group>"; };
 		2B2D2F480C204719B6692035 /* Step1CorrectionStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Step1CorrectionStudioView.swift; sourceTree = "<group>"; };
+		F20000030000000000000001 /* StampEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampEditorSheet.swift; sourceTree = "<group>"; };
 		2DC25795628E4D42BC9B1C1A /* StudentCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudentCopy.swift; sourceTree = "<group>"; };
 		30A806D7A8E549B7823D5ECA /* Step2LoadingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Step2LoadingView.swift; sourceTree = "<group>"; };
 		3C9A4F8AFCE44177AFF5ACA0 /* StorageManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageManager.swift; sourceTree = "<group>"; };
@@ -118,6 +131,17 @@
 		F559E7A374E1461EAF64806C /* ClassGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassGroup.swift; sourceTree = "<group>"; };
 		F5BE6EA932B1486B95DF5E7B /* PortalSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortalSettingsView.swift; sourceTree = "<group>"; };
 		F903F61DF318405DACF0F956 /* PencilCanvasOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PencilCanvasOverlay.swift; sourceTree = "<group>"; };
+		F20000010000000000000001 /* Caveat.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Caveat.ttf; sourceTree = "<group>"; };
+		F20000010000000000000002 /* DancingScript.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = DancingScript.ttf; sourceTree = "<group>"; };
+		F20000010000000000000003 /* HomemadeApple-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = HomemadeApple-Regular.ttf; sourceTree = "<group>"; };
+		F20000010000000000000004 /* Kalam-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Kalam-Regular.ttf; sourceTree = "<group>"; };
+		F20000010000000000000005 /* PatrickHand-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = PatrickHand-Regular.ttf; sourceTree = "<group>"; };
+		F20000020000000000000001 /* sticker_attention.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = sticker_attention.png; sourceTree = "<group>"; };
+		F20000020000000000000002 /* sticker_bonne_idee.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = sticker_bonne_idee.png; sourceTree = "<group>"; };
+		F20000020000000000000003 /* sticker_bravo_star.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = sticker_bravo_star.png; sourceTree = "<group>"; };
+		F20000020000000000000004 /* sticker_en_progres.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = sticker_en_progres.png; sourceTree = "<group>"; };
+		F20000020000000000000005 /* sticker_top.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = sticker_top.png; sourceTree = "<group>"; };
+		F20000020000000000000006 /* sticker_valide.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = sticker_valide.png; sourceTree = "<group>"; };
 		FDF99EC28CBE483D9F5CF467 /* DropboxStorageProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropboxStorageProvider.swift; sourceTree = "<group>"; };
 		G100A11B2C3D4E5F6A7B8C02 /* GoogleDriveOAuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveOAuthManager.swift; sourceTree = "<group>"; };
 		G200A11B2C3D4E5F6A7B8C02 /* GoogleDriveStorageProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveStorageProvider.swift; sourceTree = "<group>"; };
@@ -192,8 +216,35 @@
 			isa = PBXGroup;
 			children = (
 				B4E43E30C77745679D9CE033 /* Assets.xcassets */,
+				F30000010000000000000001 /* Fonts */,
+				F30000020000000000000001 /* Stickers */,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		F30000020000000000000001 /* Stickers */ = {
+			isa = PBXGroup;
+			children = (
+				F20000020000000000000001 /* sticker_attention.png */,
+				F20000020000000000000002 /* sticker_bonne_idee.png */,
+				F20000020000000000000003 /* sticker_bravo_star.png */,
+				F20000020000000000000004 /* sticker_en_progres.png */,
+				F20000020000000000000005 /* sticker_top.png */,
+				F20000020000000000000006 /* sticker_valide.png */,
+			);
+			path = Stickers;
+			sourceTree = "<group>";
+		};
+		F30000010000000000000001 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				F20000010000000000000001 /* Caveat.ttf */,
+				F20000010000000000000002 /* DancingScript.ttf */,
+				F20000010000000000000003 /* HomemadeApple-Regular.ttf */,
+				F20000010000000000000004 /* Kalam-Regular.ttf */,
+				F20000010000000000000005 /* PatrickHand-Regular.ttf */,
+			);
+			path = Fonts;
 			sourceTree = "<group>";
 		};
 		593050D1122B40C38183C737 /* Models */ = {
@@ -256,6 +307,7 @@
 			children = (
 				E42CDD3DE7884C1EA87787B4 /* CorrectionWorkflowView.swift */,
 				2B2D2F480C204719B6692035 /* Step1CorrectionStudioView.swift */,
+				F20000030000000000000001 /* StampEditorSheet.swift */,
 				30A806D7A8E549B7823D5ECA /* Step2LoadingView.swift */,
 				8312EEFA4B5C42F08C19A8CA /* Step3IdentificationView.swift */,
 				6A9A054CD8EC4AFA8098073D /* Step4DistributionView.swift */,
@@ -411,6 +463,17 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A08E039EF474DE3B83CC29C /* Assets.xcassets in Resources */,
+				F10000010000000000000001 /* Caveat.ttf in Resources */,
+				F10000010000000000000002 /* DancingScript.ttf in Resources */,
+				F10000010000000000000003 /* HomemadeApple-Regular.ttf in Resources */,
+				F10000010000000000000004 /* Kalam-Regular.ttf in Resources */,
+				F10000010000000000000005 /* PatrickHand-Regular.ttf in Resources */,
+				F10000020000000000000001 /* sticker_attention.png in Resources */,
+				F10000020000000000000002 /* sticker_bonne_idee.png in Resources */,
+				F10000020000000000000003 /* sticker_bravo_star.png in Resources */,
+				F10000020000000000000004 /* sticker_en_progres.png in Resources */,
+				F10000020000000000000005 /* sticker_top.png in Resources */,
+				F10000020000000000000006 /* sticker_valide.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -470,6 +533,7 @@
 				45EC7221B5A248EE861FF9E7 /* SplashSetupView.swift in Sources */,
 				B70A3D05EB474520A90B2437 /* CorrectionWorkflowView.swift in Sources */,
 				4978B7FCAB6449708C694DB0 /* Step1CorrectionStudioView.swift in Sources */,
+				F10000030000000000000001 /* StampEditorSheet.swift in Sources */,
 				3DEFFF9CFCD747C09147E541 /* Step2LoadingView.swift in Sources */,
 				265DCDF769934361A4017FFA /* Step3IdentificationView.swift in Sources */,
 				8A6AFEB88A6348BCB2AA5FA7 /* Step4DistributionView.swift in Sources */,

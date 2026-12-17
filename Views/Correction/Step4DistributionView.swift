@@ -993,8 +993,14 @@ struct Step4DistributionView: View {
             let flattenedURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("droopies_flattened_\(UUID().uuidString).pdf")
             do {
+                let sm = appState.storageManager
                 let flattenedDoc = try await Task.detached(priority: .userInitiated) {
-                    try PDFEngine.shared.flattenAnnotations(onto: rawSourceDoc, sidecar: sidecar, outputURL: flattenedURL)
+                    try PDFEngine.shared.flattenAnnotations(
+                        onto: rawSourceDoc,
+                        sidecar: sidecar,
+                        outputURL: flattenedURL,
+                        stickerDataLoader: { stamp in sm.stickerImageData(for: stamp) }
+                    )
                 }.value
                 sourceDoc = flattenedDoc
                 effectiveSourceURL = flattenedURL

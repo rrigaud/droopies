@@ -133,6 +133,7 @@ public struct Step1CorrectionStudioView: View {
     @State private var highlighterColorIndex: Int = 0 // Jaune fluo
     @State private var highlighterWidthIndex: Int = 1 // Moyen (20 pt)
     @State private var textFontSizeIndex: Int = 1 // Moyen (16 pt)
+    @State private var activeTextFontName: String = AnnotationFontOption.defaultFontID
     @State private var eraserWidthIndex: Int = 2 // Moyen (20 pt)
 
     // Popovers
@@ -140,6 +141,7 @@ public struct Step1CorrectionStudioView: View {
     @State private var isHighlighterPopoverPresented: Bool = false
     @State private var isTextPopoverPresented: Bool = false
     @State private var isStampPopoverPresented: Bool = false
+    @State private var isStickerPopoverPresented: Bool = false
     @State private var isEraserPopoverPresented: Bool = false
 
     // Dock vertical position & préférence gaucher/droitier
@@ -161,9 +163,13 @@ public struct Step1CorrectionStudioView: View {
     @FocusState private var isStudioFocused: Bool
 
     // Dialogue d'ajout / édition de texte
-    @State private var newTextAlertPresented: Bool = false
     @State private var textAlertInput: String = ""
     @State private var editingTextId: UUID? = nil
+
+    // Créateur de tampons personnalisés & import de stickers PNG
+    @State private var isStampEditorPresented: Bool = false
+    @State private var editingStamp: StampDefinition? = nil
+    @State private var isStickerImporterPresented: Bool = false
 
     // Définitions des palettes et options d'outils
     private let studioColors: [StudioColorOption] = [
@@ -215,16 +221,128 @@ public struct Step1CorrectionStudioView: View {
         EraserWidthStop(label: "Très épais", width: 70.0)
     ]
 
-    private let availableStamps: [StampDefinition] = [
-        StampDefinition(id: "excellent", title: "Excellent !", icon: "star.fill", bgHex: "10B981", fgHex: "FFFFFF"),
-        StampDefinition(id: "tres_bien", title: "Très bien", icon: "hand.thumbsup.fill", bgHex: "3B82F6", fgHex: "FFFFFF"),
-        StampDefinition(id: "soin", title: "Soin à revoir", icon: "exclamationmark.triangle.fill", bgHex: "F59E0B", fgHex: "FFFFFF"),
-        StampDefinition(id: "calcul", title: "Erreur calcul", icon: "xmark.circle.fill", bgHex: "EF4444", fgHex: "FFFFFF"),
-        StampDefinition(id: "justifier", title: "Justifier !", icon: "questionmark.circle.fill", bgHex: "8B5CF6", fgHex: "FFFFFF"),
-        StampDefinition(id: "incomplet", title: "Incomplet", icon: "doc.text.badge.plus", bgHex: "EC4899", fgHex: "FFFFFF"),
-        StampDefinition(id: "vu", title: "Vu 👀", icon: "eye.fill", bgHex: "64748B", fgHex: "FFFFFF"),
-        StampDefinition(id: "note_max", title: "20 / 20", icon: "sparkles", bgHex: "D97706", fgHex: "FFFFFF")
+    private let defaultTextStamps: [StampDefinition] = [
+        StampDefinition(id: "excellent", title: "EXCELLENT !", icon: "", bgHex: "FFFFFF", fgHex: "10B981", fontName: "MarkerFelt-Wide", fontSize: 15, textAlignment: .center, rotationDegrees: -4, borderStyle: .handFrame, isFavorite: true),
+        StampDefinition(id: "bien_justifie", title: "Bien justifié", icon: "", bgHex: "FFFFFF", fgHex: "2563EB", fontName: "Caveat-Regular", fontSize: 19, textAlignment: .center, rotationDegrees: -2, borderStyle: .underline),
+        StampDefinition(id: "bon_travail", title: "Bon travail !", icon: "", bgHex: "FFFFFF", fgHex: "10B981", fontName: "HomemadeApple-Regular", fontSize: 15, textAlignment: .center, rotationDegrees: -3, borderStyle: StampBorderStyle.none),
+        StampDefinition(id: "soin", title: "Soin à revoir", icon: "", bgHex: "FFFFFF", fgHex: "F59E0B", fontName: "Kalam-Regular", fontSize: 16, textAlignment: .center, rotationDegrees: 2, borderStyle: .highlight),
+        StampDefinition(id: "calcul", title: "Erreur de calcul", icon: "", bgHex: "FFFFFF", fgHex: "EF4444", fontName: "BradleyHandITCTT-Bold", fontSize: 16, textAlignment: .center, rotationDegrees: -2, borderStyle: .handCircle),
+        StampDefinition(id: "justifier", title: "À justifier !", icon: "", bgHex: "FFFFFF", fgHex: "8B5CF6", fontName: "Noteworthy-Bold", fontSize: 16, textAlignment: .center, rotationDegrees: 3, borderStyle: .cleanFrame),
+        StampDefinition(id: "incomplet", title: "Incomplet", icon: "", bgHex: "FFFFFF", fgHex: "EF4444", fontName: "MarkerFelt-Thin", fontSize: 15, textAlignment: .center, rotationDegrees: -4, borderStyle: .cleanFrame),
+        StampDefinition(id: "vu", title: "VU", icon: "", bgHex: "FFFFFF", fgHex: "1F2937", fontName: "MarkerFelt-Wide", fontSize: 15, textAlignment: .center, rotationDegrees: -6, borderStyle: .seal)
     ]
+
+    private let builtInStickers: [StampDefinition] = [
+        StampDefinition(id: "sticker_bravo", title: "Bravo !", stickerFileName: "sticker_bravo_star.png", isBuiltInSticker: true),
+        StampDefinition(id: "sticker_valide", title: "Validé", stickerFileName: "sticker_valide.png", isBuiltInSticker: true),
+        StampDefinition(id: "sticker_idee", title: "Bonne idée !", stickerFileName: "sticker_bonne_idee.png", isBuiltInSticker: true),
+        StampDefinition(id: "sticker_progres", title: "En progrès", stickerFileName: "sticker_en_progres.png", isBuiltInSticker: true),
+        StampDefinition(id: "sticker_attention", title: "Attention", stickerFileName: "sticker_attention.png", isBuiltInSticker: true),
+        StampDefinition(id: "sticker_top", title: "Top !", stickerFileName: "sticker_top.png", isBuiltInSticker: true)
+    ]
+
+    private var allTextStamps: [StampDefinition] {
+        let favSet = Set(appState.customStampsConfig.favoriteIds)
+        let builtIns = defaultTextStamps.map { stamp -> StampDefinition in
+            var copy = stamp
+            copy.isFavorite = appState.customStampsConfig.favoriteIds.isEmpty
+                ? (stamp.isFavorite == true)
+                : favSet.contains(stamp.id)
+            return copy
+        }
+        return appState.customStampsConfig.customStamps + builtIns
+    }
+
+    private var favoriteTextStamps: [StampDefinition] {
+        allTextStamps.filter { $0.isFavorite == true }
+    }
+
+    private var otherTextStamps: [StampDefinition] {
+        allTextStamps.filter { $0.isFavorite != true }
+    }
+
+    private var allStickers: [StampDefinition] {
+        let imported = appState.customStampsConfig.importedStickerFiles.map { fileName in
+            StampDefinition(
+                id: "sticker_imp_\(fileName)",
+                title: (fileName as NSString).deletingPathExtension,
+                stickerFileName: fileName,
+                isBuiltInSticker: false
+            )
+        }
+        return builtInStickers + imported
+    }
+
+    private func saveCustomStamp(_ stamp: StampDefinition) {
+        var config = appState.customStampsConfig
+        if let idx = config.customStamps.firstIndex(where: { $0.id == stamp.id }) {
+            config.customStamps[idx] = stamp
+        } else {
+            config.customStamps.insert(stamp, at: 0)
+        }
+        if stamp.isFavorite == true && !config.favoriteIds.contains(stamp.id) {
+            config.favoriteIds.append(stamp.id)
+        } else if stamp.isFavorite != true {
+            config.favoriteIds.removeAll { $0 == stamp.id }
+        }
+        appState.customStampsConfig = config
+        Task { await appState.storageManager.saveCustomStampsConfig(config) }
+    }
+
+    private func toggleFavoriteStamp(_ stamp: StampDefinition) {
+        var config = appState.customStampsConfig
+        let currentlyFav = (stamp.isFavorite == true)
+        if let idx = config.customStamps.firstIndex(where: { $0.id == stamp.id }) {
+            config.customStamps[idx].isFavorite = !currentlyFav
+        }
+        if currentlyFav {
+            config.favoriteIds.removeAll { $0 == stamp.id }
+        } else if !config.favoriteIds.contains(stamp.id) {
+            config.favoriteIds.append(stamp.id)
+        }
+        appState.customStampsConfig = config
+        Task { await appState.storageManager.saveCustomStampsConfig(config) }
+    }
+
+    private func deleteCustomStamp(_ stamp: StampDefinition) {
+        var config = appState.customStampsConfig
+        config.customStamps.removeAll { $0.id == stamp.id }
+        config.favoriteIds.removeAll { $0 == stamp.id }
+        appState.customStampsConfig = config
+        Task { await appState.storageManager.saveCustomStampsConfig(config) }
+    }
+
+    private func importStickers(from urls: [URL]) {
+        Task {
+            var config = appState.customStampsConfig
+            for url in urls {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                guard let data = try? Data(contentsOf: url) else { continue }
+                let fileName = url.lastPathComponent
+                if let savedName = try? await appState.storageManager.saveImportedSticker(data: data, fileName: fileName) {
+                    if !config.importedStickerFiles.contains(savedName) {
+                        config.importedStickerFiles.append(savedName)
+                    }
+                }
+            }
+            await MainActor.run {
+                appState.customStampsConfig = config
+            }
+            await appState.storageManager.saveCustomStampsConfig(config)
+        }
+    }
+
+    private func deleteImportedSticker(_ stamp: StampDefinition) {
+        guard let fileName = stamp.stickerFileName, stamp.isBuiltInSticker != true else { return }
+        var config = appState.customStampsConfig
+        config.importedStickerFiles.removeAll { $0 == fileName }
+        appState.customStampsConfig = config
+        Task {
+            await appState.storageManager.deleteImportedSticker(fileName: fileName)
+            await appState.storageManager.saveCustomStampsConfig(config)
+        }
+    }
 
     private func currentSyncStatus(for scan: StorageManager.ScanItem) -> ScanSyncStatus {
         if !appState.isOnline {
@@ -913,7 +1031,14 @@ public struct Step1CorrectionStudioView: View {
                     onTapText: { item in
                         textAlertInput = item.text
                         editingTextId = item.id
-                        newTextAlertPresented = true
+                        activeTextFontName = item.resolvedFontName
+                        if let matchedColor = studioColors.first(where: { $0.hex.caseInsensitiveCompare(item.colorHex) == .orderedSame }) {
+                            activeColor = matchedColor.color
+                        }
+                        if let closestIdx = textStops.enumerated().min(by: { abs(Double($0.element.size) - item.fontSize) < abs(Double($1.element.size) - item.fontSize) })?.offset {
+                            textFontSizeIndex = closestIdx
+                        }
+                        isTextPopoverPresented = true
                     },
                     onNextPage: {
                         if currentPageIndex < totalPages - 1 {
@@ -931,7 +1056,10 @@ public struct Step1CorrectionStudioView: View {
                     onPencilDrawingActiveChanged: { isActive in
                         handlePencilDrawingActiveChanged(isActive)
                     },
-                    viewportSize: canvasGeo.size
+                    viewportSize: canvasGeo.size,
+                    stickerDataLoader: { stamp in
+                        appState.storageManager.stickerImageData(for: stamp)
+                    }
                 )
             }
             .ignoresSafeArea(edges: [.horizontal, .bottom])
@@ -965,7 +1093,7 @@ public struct Step1CorrectionStudioView: View {
             cancelPageScrub()
         }
         .onKeyPress(phases: .down) { press in
-            guard !newTextAlertPresented else { return .ignored }
+            guard !isTextPopoverPresented else { return .ignored }
             if press.modifiers.contains(.command) {
                 switch press.characters {
                 case "=", "+":
@@ -1009,23 +1137,26 @@ public struct Step1CorrectionStudioView: View {
                 return .ignored
             }
         }
-        .alert(editingTextId == nil ? "Nouvelle annotation texte" : "Modifier l'annotation", isPresented: $newTextAlertPresented) {
-            TextField("Votre remarque ou note...", text: $textAlertInput)
-            Button(editingTextId == nil ? "Ajouter sur la copie" : "Valider") {
-                let trimmed = textAlertInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    if let editId = editingTextId {
-                        updateTextContent(id: editId, newText: trimmed)
-                    } else {
-                        addTextAnnotation(trimmed)
-                    }
-                }
-                textAlertInput = ""
-                editingTextId = nil
+        #if os(iOS)
+        .fullScreenCover(isPresented: $isStampEditorPresented) {
+            StampEditorSheet(existingStamp: editingStamp) { savedStamp in
+                saveCustomStamp(savedStamp)
             }
-            Button("Annuler", role: .cancel) {
-                textAlertInput = ""
-                editingTextId = nil
+        }
+        #else
+        .sheet(isPresented: $isStampEditorPresented) {
+            StampEditorSheet(existingStamp: editingStamp) { savedStamp in
+                saveCustomStamp(savedStamp)
+            }
+        }
+        #endif
+        .fileImporter(
+            isPresented: $isStickerImporterPresented,
+            allowedContentTypes: [.png],
+            allowsMultipleSelection: true
+        ) { result in
+            if case .success(let urls) = result {
+                importStickers(from: urls)
             }
         }
     }
@@ -1097,6 +1228,7 @@ public struct Step1CorrectionStudioView: View {
         isHighlighterPopoverPresented = false
         isTextPopoverPresented = false
         isStampPopoverPresented = false
+        isStickerPopoverPresented = false
         isEraserPopoverPresented = false
     }
 
@@ -1275,24 +1407,46 @@ public struct Step1CorrectionStudioView: View {
                     textPopoverContent
                 }
 
-                // 5. Tampon / Sticker
+                // 5. Tampons (texte stylisé & favoris)
                 Button {
-                    let wasAlreadyStamp = (activeTool == .stamp)
+                    let wasAlreadyStamp = (activeTool == .stamp && !isStickerPopoverPresented)
                     closeAllToolPopovers()
                     withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                         activeTool = .stamp
                     }
                     isStampPopoverPresented = wasAlreadyStamp ? !isStampPopoverPresented : true
                 } label: {
-                    PDFExpertStampIcon(isActive: activeTool == .stamp)
+                    PDFExpertStampIcon(isActive: activeTool == .stamp && !isStickerPopoverPresented)
                         .frame(width: 32, height: 32)
-                        .background(activeTool == .stamp ? Color(hex: "10B981").opacity(0.16) : Color.clear)
+                        .background((activeTool == .stamp && !isStickerPopoverPresented) ? Color(hex: "10B981").opacity(0.16) : Color.clear)
                         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .help("Tampons et stickers d'évaluation")
+                .help("Tampons d'évaluation")
                 .popover(isPresented: $isStampPopoverPresented, arrowEdge: isDockOnRight ? .trailing : .leading) {
                     stampPopoverContent
+                }
+
+                // 5b. Stickers PNG
+                Button {
+                    let wasOpen = isStickerPopoverPresented
+                    closeAllToolPopovers()
+                    withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
+                        activeTool = .stamp
+                    }
+                    isStickerPopoverPresented = !wasOpen
+                } label: {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(isStickerPopoverPresented ? Color(hex: "F59E0B") : .primary.opacity(0.8))
+                        .frame(width: 32, height: 32)
+                        .background(isStickerPopoverPresented ? Color(hex: "F59E0B").opacity(0.16) : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .help("Stickers PNG")
+                .popover(isPresented: $isStickerPopoverPresented, arrowEdge: isDockOnRight ? .trailing : .leading) {
+                    stickerPopoverContent
                 }
 
                 Divider()
@@ -1526,9 +1680,50 @@ public struct Step1CorrectionStudioView: View {
     }
 
     private var textPopoverContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Couleur du texte")
-                .font(.system(size: 13, weight: .semibold))
+        let trimmedInput = textAlertInput.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(editingTextId == nil ? "Nouvelle annotation texte" : "Modifier l'annotation")
+                .font(.system(size: 13.5, weight: .bold))
+
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $textAlertInput)
+                    .font(.system(size: 13))
+                    .scrollContentBackground(.hidden)
+                    .padding(6)
+                    .frame(minHeight: 62, maxHeight: 90)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.primary.opacity(0.05))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+                    )
+
+                if textAlertInput.isEmpty {
+                    Text("Votre remarque ou note...")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary.opacity(0.6))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 12)
+                        .allowsHitTesting(false)
+                }
+            }
+
+            HStack {
+                Text("Police")
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Picker("Police", selection: $activeTextFontName) {
+                    ForEach(AnnotationFontOption.allFonts) { fontOpt in
+                        Text(fontOpt.displayName)
+                            .tag(fontOpt.id)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+            }
 
             HStack(spacing: 10) {
                 ForEach(studioColors) { opt in
@@ -1538,12 +1733,12 @@ public struct Step1CorrectionStudioView: View {
                         ZStack {
                             Circle()
                                 .fill(opt.color)
-                                .frame(width: 28, height: 28)
+                                .frame(width: 26, height: 26)
 
                             if activeColor == opt.color {
                                 Circle()
                                     .strokeBorder(Color.white, lineWidth: 2)
-                                    .frame(width: 28, height: 28)
+                                    .frame(width: 26, height: 26)
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 10, weight: .bold))
                                     .foregroundColor(.white)
@@ -1555,94 +1750,225 @@ public struct Step1CorrectionStudioView: View {
                 }
             }
 
-            Divider()
-
-            HStack {
-                Text("Taille du texte :")
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Text("\(textStops[textFontSizeIndex].label) (\(Int(textStops[textFontSizeIndex].size))pt)")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(.blue)
-            }
-
-            Slider(
-                value: Binding(
-                    get: { Double(textFontSizeIndex) },
-                    set: { textFontSizeIndex = Int(round($0)) }
-                ),
-                in: 0...3,
-                step: 1
-            )
-            .tint(.blue)
-
-            HStack {
-                Text("Petit (13pt)")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                Spacer()
-                Text("Très grand (26pt)")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-            }
-
-            Divider()
-
-            Button {
-                isTextPopoverPresented = false
-                textAlertInput = ""
-                editingTextId = nil
-                newTextAlertPresented = true
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "plus.circle.fill")
-                    Text("Ajouter une note de texte")
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Taille :")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Spacer()
+                    Text("\(textStops[textFontSizeIndex].label) (\(Int(textStops[textFontSizeIndex].size))pt)")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundColor(.blue)
                 }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(LinearGradient.electricBlue)
-                .clipShape(Capsule())
+
+                Slider(
+                    value: Binding(
+                        get: { Double(textFontSizeIndex) },
+                        set: { textFontSizeIndex = Int(round($0)) }
+                    ),
+                    in: 0...3,
+                    step: 1
+                )
+                .tint(.blue)
             }
-            .buttonStyle(.plain)
+
+            if !trimmedInput.isEmpty {
+                Text(trimmedInput)
+                    .font(
+                        activeTextFontName == "system"
+                            ? .system(size: min(22, CGFloat(textStops[textFontSizeIndex].size)), weight: .semibold)
+                            : .custom(activeTextFontName, size: min(22, CGFloat(textStops[textFontSizeIndex].size)))
+                    )
+                    .foregroundColor(activeColor)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(activeColor.opacity(0.35), lineWidth: 1))
+            }
+
+            HStack(spacing: 8) {
+                if editingTextId != nil {
+                    Button("Annuler") {
+                        textAlertInput = ""
+                        editingTextId = nil
+                        isTextPopoverPresented = false
+                    }
+                    .buttonStyle(.bordered)
+                }
+
+                Button {
+                    guard !trimmedInput.isEmpty else { return }
+                    if let editId = editingTextId {
+                        updateTextContent(id: editId, newText: trimmedInput)
+                    } else {
+                        addTextAnnotation(trimmedInput)
+                    }
+                    textAlertInput = ""
+                    editingTextId = nil
+                    isTextPopoverPresented = false
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: editingTextId == nil ? "plus.circle.fill" : "checkmark.circle.fill")
+                        Text(editingTextId == nil ? "Ajouter" : "Valider")
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(trimmedInput.isEmpty ? AnyShapeStyle(Color.gray.opacity(0.35)) : AnyShapeStyle(LinearGradient.electricBlue))
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(trimmedInput.isEmpty)
+            }
         }
         .padding(14)
-        .frame(width: 270)
+        .frame(width: 295)
     }
 
     private var stampPopoverContent: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Tampons d'évaluation")
-                .font(.system(size: 13, weight: .bold))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Tampons")
+                    .font(.system(size: 13.5, weight: .bold))
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                ForEach(availableStamps) { stamp in
-                    Button {
-                        addStamp(stamp)
-                        isStampPopoverPresented = false
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: stamp.icon)
-                                .font(.system(size: 11, weight: .bold))
-                            Text(stamp.title)
-                                .font(.system(size: 11.5, weight: .bold))
-                                .lineLimit(1)
-                        }
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 10)
-                        .background(Color(hex: stamp.bgHex))
-                        .clipShape(Capsule())
-                        .shadow(color: Color(hex: stamp.bgHex).opacity(0.35), radius: 3, y: 1)
+                if !favoriteTextStamps.isEmpty {
+                    Text("FAVORIS")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.secondary)
+
+                    stampGrid(for: favoriteTextStamps)
+
+                    Divider()
+                }
+
+                if !otherTextStamps.isEmpty {
+                    stampGrid(for: otherTextStamps)
+                }
+
+                Button {
+                    isStampPopoverPresented = false
+                    editingStamp = nil
+                    isStampEditorPresented = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus.circle.fill")
+                        Text("Créer un nouveau tampon")
                     }
-                    .buttonStyle(.plain)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                }
+                .buttonStyle(.bordered)
+            }
+            .padding(14)
+        }
+        .frame(width: 310)
+        .frame(maxHeight: 440)
+    }
+
+    private var stickerPopoverContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Stickers PNG")
+                    .font(.system(size: 13.5, weight: .bold))
+
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 8)], spacing: 8) {
+                    ForEach(allStickers) { sticker in
+                        Button {
+                            addStamp(sticker)
+                            isStickerPopoverPresented = false
+                        } label: {
+                            StampRenderedView(
+                                stamp: sticker,
+                                scale: 0.78,
+                                stickerData: appState.storageManager.stickerImageData(for: sticker)
+                            )
+                            .frame(width: 62, height: 62)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
+                        }
+                        .buttonStyle(.plain)
+                        .help(sticker.title)
+                        .contextMenu {
+                            if sticker.isBuiltInSticker != true {
+                                Button(role: .destructive) {
+                                    deleteImportedSticker(sticker)
+                                } label: {
+                                    Label("Supprimer ce sticker", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button {
+                    isStickerPopoverPresented = false
+                    isStickerImporterPresented = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "photo.badge.plus")
+                        Text("Importer un Sticker (PNG)")
+                    }
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                }
+                .buttonStyle(.bordered)
+            }
+            .padding(14)
+        }
+        .frame(width: 280)
+        .frame(maxHeight: 380)
+    }
+
+    @ViewBuilder
+    private func stampGrid(for stamps: [StampDefinition]) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            ForEach(stamps) { stamp in
+                Button {
+                    addStamp(stamp)
+                    isStampPopoverPresented = false
+                } label: {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.white)
+                            .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+                        StampRenderedView(stamp: stamp, scale: 0.72)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 6)
+                    }
+                    .frame(minHeight: 48)
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button {
+                        toggleFavoriteStamp(stamp)
+                    } label: {
+                        Label(
+                            stamp.isFavorite == true ? "Retirer des favoris" : "Ajouter aux favoris",
+                            systemImage: stamp.isFavorite == true ? "star.slash" : "star.fill"
+                        )
+                    }
+
+                    if stamp.isCustom == true {
+                        Button {
+                            isStampPopoverPresented = false
+                            editingStamp = stamp
+                            isStampEditorPresented = true
+                        } label: {
+                            Label("Modifier", systemImage: "pencil")
+                        }
+
+                        Button(role: .destructive) {
+                            deleteCustomStamp(stamp)
+                        } label: {
+                            Label("Supprimer", systemImage: "trash")
+                        }
+                    }
                 }
             }
         }
-        .padding(14)
-        .frame(width: 280)
     }
 
     private var eraserPopoverContent: some View {
@@ -2352,6 +2678,7 @@ public struct Step1CorrectionStudioView: View {
             text: text,
             fontSize: Double(textStops[textFontSizeIndex].size),
             colorHex: hex,
+            fontName: activeTextFontName,
             xRatio: 0.5,
             yRatio: 0.45
         )
@@ -2388,6 +2715,9 @@ public struct Step1CorrectionStudioView: View {
                 recordAction(.editText(pageIndex: currentPageIndex, id: id, oldText: oldText, newText: newText))
             }
             list[idx].text = newText
+            list[idx].fontName = activeTextFontName
+            list[idx].fontSize = Double(textStops[textFontSizeIndex].size)
+            list[idx].colorHex = studioColors.first(where: { $0.color == activeColor })?.hex ?? list[idx].colorHex
             scanTexts[name]?[currentPageIndex] = list
             if let scan = appState.activeCorrectionScan {
                 scheduleSidecarSave(for: scan)
@@ -3669,6 +3999,7 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
     public var onPencilDoubleTap: (() -> Void)? = nil
     public var onPencilDrawingActiveChanged: ((Bool) -> Void)? = nil
     public var viewportSize: CGSize = .zero
+    public var stickerDataLoader: ((StampDefinition) -> Data?)? = nil
 
     public func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -3966,6 +4297,7 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
         var isProgrammaticUpdate: Bool = false
         var isProgrammaticZoomUpdate: Bool = false
         var isZoomingFromUser: Bool = false
+        var selectedStampId: UUID? = nil
         weak var swipeLeft: UISwipeGestureRecognizer?
         weak var swipeRight: UISwipeGestureRecognizer?
         weak var activeTransitionSnapshot: UIView?
@@ -4037,6 +4369,10 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
         }
 
         public func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
+            if selectedStampId != nil {
+                selectedStampId = nil
+                syncStampsAndTexts(stamps: parent.stamps, texts: parent.texts)
+            }
             parent.onPencilDrawingActiveChanged?(true)
         }
 
@@ -4108,16 +4444,45 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
 
             // Dessin des tampons
             for item in stamps {
-                let badge = StampBadgeUIKitView(item: item, containerBounds: container.bounds) { [weak self] newX, newY in
-                    var updated = item
-                    let oldX = CGFloat(item.xRatio)
-                    let oldY = CGFloat(item.yRatio)
-                    updated.xRatio = Double(newX)
-                    updated.yRatio = Double(newY)
-                    self?.parent.onUpdateStamp(updated, oldX, oldY)
-                } onDelete: { [weak self] in
-                    self?.parent.onDeleteStamp(item.id)
-                }
+                let stickerData = parent.stickerDataLoader?(item.stamp)
+                let isSelected = (selectedStampId == item.id)
+                let badge = StampBadgeUIKitView(
+                    item: item,
+                    stickerData: stickerData,
+                    isSelected: isSelected,
+                    containerBounds: container.bounds,
+                    onSelect: { [weak self] in
+                        guard let self else { return }
+                        if self.selectedStampId != item.id {
+                            self.selectedStampId = item.id
+                            self.syncStampsAndTexts(stamps: self.parent.stamps, texts: self.parent.texts)
+                        }
+                    },
+                    onMoved: { [weak self] newX, newY in
+                        var updated = item
+                        let oldX = CGFloat(item.xRatio)
+                        let oldY = CGFloat(item.yRatio)
+                        updated.xRatio = Double(newX)
+                        updated.yRatio = Double(newY)
+                        self?.parent.onUpdateStamp(updated, oldX, oldY)
+                    },
+                    onResized: { [weak self] newScale in
+                        var updated = item
+                        updated.scale = newScale
+                        self?.parent.onUpdateStamp(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
+                    },
+                    onRotated: { [weak self] newRotation in
+                        var updated = item
+                        updated.rotationDegrees = newRotation
+                        self?.parent.onUpdateStamp(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
+                    },
+                    onDelete: { [weak self] in
+                        if self?.selectedStampId == item.id {
+                            self?.selectedStampId = nil
+                        }
+                        self?.parent.onDeleteStamp(item.id)
+                    }
+                )
                 overlay.addSubview(badge)
             }
 
@@ -4152,67 +4517,130 @@ public final class PassThroughOverlayView: UIView {
 // Badge UIKit pour un Tampon pédagogique draggable
 private final class StampBadgeUIKitView: UIView {
     let item: PlacedStampItem
+    let onSelect: () -> Void
     let onMoved: (CGFloat, CGFloat) -> Void
+    let onResized: (Double) -> Void
+    let onRotated: (Double) -> Void
     let onDelete: () -> Void
+    private var initialCenter: CGPoint = .zero
+    private var baseSize: CGSize = .zero
+    private var liveScaleRatio: CGFloat = 1.0
+    private var rotationStartAngle: Double = 0
 
-    init(item: PlacedStampItem, containerBounds: CGRect, onMoved: @escaping (CGFloat, CGFloat) -> Void, onDelete: @escaping () -> Void) {
+    init(
+        item: PlacedStampItem,
+        stickerData: Data?,
+        isSelected: Bool,
+        containerBounds: CGRect,
+        onSelect: @escaping () -> Void,
+        onMoved: @escaping (CGFloat, CGFloat) -> Void,
+        onResized: @escaping (Double) -> Void,
+        onRotated: @escaping (Double) -> Void,
+        onDelete: @escaping () -> Void
+    ) {
         self.item = item
+        self.onSelect = onSelect
         self.onMoved = onMoved
+        self.onResized = onResized
+        self.onRotated = onRotated
         self.onDelete = onDelete
         super.init(frame: .zero)
 
-        backgroundColor = UIColor(hexString: item.stamp.bgHex)
-        layer.cornerRadius = 14
-        layer.masksToBounds = true
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.25
-        layer.shadowRadius = 4
-        layer.shadowOffset = CGSize(width: 0, height: 2)
+        backgroundColor = .clear
 
-        let hStack = UIStackView()
-        hStack.axis = .horizontal
-        hStack.spacing = 6
-        hStack.alignment = .center
-        hStack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(hStack)
+        var unrotatedStamp = item.stamp
+        unrotatedStamp.rotationDegrees = 0
 
-        let iconView = UIImageView(image: UIImage(systemName: item.stamp.icon))
-        iconView.tintColor = .white
-        iconView.contentMode = .scaleAspectFit
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-        iconView.widthAnchor.constraint(equalToConstant: 14).isActive = true
-        iconView.heightAnchor.constraint(equalToConstant: 14).isActive = true
-        hStack.addArrangedSubview(iconView)
-
-        let label = UILabel()
-        label.text = item.stamp.title
-        label.textColor = .white
-        label.font = UIFont.systemFont(ofSize: 12.5, weight: .bold)
-        hStack.addArrangedSubview(label)
-
-        let deleteBtn = UIButton(type: .system)
-        deleteBtn.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
-        deleteBtn.tintColor = UIColor.white.withAlphaComponent(0.85)
-        deleteBtn.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)
-        deleteBtn.translatesAutoresizingMaskIntoConstraints = false
-        deleteBtn.widthAnchor.constraint(equalToConstant: 16).isActive = true
-        deleteBtn.heightAnchor.constraint(equalToConstant: 16).isActive = true
-        hStack.addArrangedSubview(deleteBtn)
-
-        NSLayoutConstraint.activate([
-            hStack.topAnchor.constraint(equalTo: topAnchor, constant: 5),
-            hStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
-            hStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            hStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8)
-        ])
-
-        let size = systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        frame = CGRect(
-            x: CGFloat(item.xRatio) * containerBounds.width - size.width / 2,
-            y: CGFloat(item.yRatio) * containerBounds.height - size.height / 2,
-            width: size.width,
-            height: size.height
+        let host = UIHostingController(
+            rootView: StampRenderedView(
+                stamp: unrotatedStamp,
+                scale: CGFloat(item.resolvedScale),
+                stickerData: stickerData
+            )
+            .padding(10)
         )
+        host.view.backgroundColor = .clear
+        let fitted = host.sizeThatFits(in: CGSize(width: 520, height: 420))
+        self.baseSize = fitted
+        host.view.frame = CGRect(origin: .zero, size: fitted)
+        addSubview(host.view)
+
+        if isSelected {
+            let border = CAShapeLayer()
+            border.strokeColor = UIColor.systemBlue.withAlphaComponent(0.85).cgColor
+            border.fillColor = UIColor.clear.cgColor
+            border.lineWidth = 1.5
+            border.lineDashPattern = [4, 3]
+            border.path = UIBezierPath(roundedRect: CGRect(origin: .zero, size: fitted).insetBy(dx: 3, dy: 3), cornerRadius: 8).cgPath
+            layer.addSublayer(border)
+
+            let handleSize: CGFloat = 14
+            let corners: [CGPoint] = [
+                CGPoint(x: 3, y: 3),
+                CGPoint(x: fitted.width - 3, y: 3),
+                CGPoint(x: 3, y: fitted.height - 3),
+                CGPoint(x: fitted.width - 3, y: fitted.height - 3)
+            ]
+            for (idx, pt) in corners.enumerated() {
+                let handle = UIView(frame: CGRect(
+                    x: pt.x - handleSize / 2,
+                    y: pt.y - handleSize / 2,
+                    width: handleSize,
+                    height: handleSize
+                ))
+                handle.backgroundColor = .white
+                handle.layer.cornerRadius = handleSize / 2
+                handle.layer.borderWidth = 2
+                handle.layer.borderColor = UIColor.systemBlue.cgColor
+                handle.tag = idx
+                let resizePan = UIPanGestureRecognizer(target: self, action: #selector(handleResizePan(_:)))
+                handle.addGestureRecognizer(resizePan)
+                addSubview(handle)
+            }
+
+            // Poignée de rotation au-dessus du tampon
+            let stem = CAShapeLayer()
+            let stemPath = UIBezierPath()
+            stemPath.move(to: CGPoint(x: fitted.width / 2, y: 3))
+            stemPath.addLine(to: CGPoint(x: fitted.width / 2, y: -16))
+            stem.path = stemPath.cgPath
+            stem.strokeColor = UIColor.systemBlue.withAlphaComponent(0.75).cgColor
+            stem.lineWidth = 1.5
+            layer.addSublayer(stem)
+
+            let rotateHandle = UIView(frame: CGRect(x: fitted.width / 2 - 11, y: -32, width: 22, height: 22))
+            rotateHandle.backgroundColor = .white
+            rotateHandle.layer.cornerRadius = 11
+            rotateHandle.layer.borderWidth = 1.8
+            rotateHandle.layer.borderColor = UIColor.systemBlue.cgColor
+            let rotIcon = UIImageView(image: UIImage(systemName: "rotate.right"))
+            rotIcon.tintColor = .systemBlue
+            rotIcon.contentMode = .scaleAspectFit
+            rotIcon.frame = CGRect(x: 4, y: 4, width: 14, height: 14)
+            rotateHandle.addSubview(rotIcon)
+            let rotPan = UIPanGestureRecognizer(target: self, action: #selector(handleRotatePan(_:)))
+            rotateHandle.addGestureRecognizer(rotPan)
+            addSubview(rotateHandle)
+
+            let deleteBtn = UIButton(type: .system)
+            deleteBtn.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+            deleteBtn.tintColor = UIColor.systemRed
+            deleteBtn.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.95)
+            deleteBtn.layer.cornerRadius = 10
+            deleteBtn.frame = CGRect(x: fitted.width + 2, y: -10, width: 20, height: 20)
+            deleteBtn.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)
+            addSubview(deleteBtn)
+        }
+
+        bounds = CGRect(origin: .zero, size: fitted)
+        center = CGPoint(
+            x: CGFloat(item.xRatio) * containerBounds.width,
+            y: CGFloat(item.yRatio) * containerBounds.height
+        )
+        transform = CGAffineTransform(rotationAngle: CGFloat(item.resolvedRotation * .pi / 180.0))
+
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
+        addGestureRecognizer(tap)
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         addGestureRecognizer(pan)
@@ -4220,8 +4648,66 @@ private final class StampBadgeUIKitView: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        return bounds.insetBy(dx: -26, dy: -38).contains(point)
+    }
+
+    @objc func handleTap() {
+        onSelect()
+    }
+
     @objc func deleteTapped() {
         onDelete()
+    }
+
+    @objc func handleResizePan(_ gesture: UIPanGestureRecognizer) {
+        guard let superview else { return }
+        let loc = gesture.location(in: superview)
+        let centerPt = self.center
+        let baseDiag = max(24, hypot(baseSize.width / 2, baseSize.height / 2))
+        let currentDiag = max(12, hypot(loc.x - centerPt.x, loc.y - centerPt.y))
+        let ratio = currentDiag / baseDiag
+        let projectedScale = max(0.45, min(2.8, item.resolvedScale * Double(ratio)))
+        let clampedRatio = CGFloat(projectedScale / item.resolvedScale)
+
+        let baseRotationTransform = CGAffineTransform(rotationAngle: CGFloat(item.resolvedRotation * .pi / 180.0))
+
+        switch gesture.state {
+        case .began, .changed:
+            liveScaleRatio = clampedRatio
+            transform = baseRotationTransform.scaledBy(x: clampedRatio, y: clampedRatio)
+        case .ended:
+            transform = baseRotationTransform
+            onResized(projectedScale)
+        case .cancelled, .failed:
+            transform = baseRotationTransform
+        default:
+            break
+        }
+    }
+
+    @objc func handleRotatePan(_ gesture: UIPanGestureRecognizer) {
+        guard let superview else { return }
+        let loc = gesture.location(in: superview)
+        let centerPt = self.center
+        let pointerDeg = atan2(Double(loc.y - centerPt.y), Double(loc.x - centerPt.x)) * 180.0 / .pi + 90.0
+
+        switch gesture.state {
+        case .began:
+            rotationStartAngle = pointerDeg - item.resolvedRotation
+        case .changed:
+            let currentDeg = pointerDeg - rotationStartAngle
+            transform = CGAffineTransform(rotationAngle: CGFloat(currentDeg * .pi / 180.0))
+        case .ended:
+            let rawDeg = pointerDeg - rotationStartAngle
+            let normalized = ((rawDeg + 180).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) - 180
+            transform = CGAffineTransform(rotationAngle: CGFloat(normalized * .pi / 180.0))
+            onRotated(normalized)
+        case .cancelled, .failed:
+            transform = CGAffineTransform(rotationAngle: CGFloat(item.resolvedRotation * .pi / 180.0))
+        default:
+            break
+        }
     }
 
     @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
@@ -4270,8 +4756,14 @@ private final class TextBadgeUIKitView: UIView {
 
         let label = UILabel()
         label.text = item.text
+        label.numberOfLines = 0
         label.textColor = UIColor(hexString: item.colorHex)
-        label.font = UIFont.systemFont(ofSize: CGFloat(item.fontSize), weight: .semibold)
+        let resolvedFont = item.resolvedFontName
+        if resolvedFont != "system", let customFont = UIFont(name: resolvedFont, size: CGFloat(item.fontSize)) {
+            label.font = customFont
+        } else {
+            label.font = UIFont.systemFont(ofSize: CGFloat(item.fontSize), weight: .semibold)
+        }
         hStack.addArrangedSubview(label)
 
         let deleteBtn = UIButton(type: .system)
@@ -4515,8 +5007,14 @@ public struct InteractivePDFCanvasView: View {
     public let onPencilDoubleTap: (() -> Void)?
     public let onPencilDrawingActiveChanged: ((Bool) -> Void)?
     public let viewportSize: CGSize
+    public let stickerDataLoader: ((StampDefinition) -> Data?)?
 
     @State private var stampDragOffsets: [UUID: CGSize] = [:]
+    @State private var stampLiveScales: [UUID: Double] = [:]
+    @State private var stampDragBaseScales: [UUID: Double] = [:]
+    @State private var stampLiveRotations: [UUID: Double] = [:]
+    @State private var stampDragBaseRotations: [UUID: Double] = [:]
+    @State private var selectedStampId: UUID? = nil
     @State private var textDragOffsets: [UUID: CGSize] = [:]
     @State private var pinchBaseZoom: CGFloat? = nil
 
@@ -4544,7 +5042,8 @@ public struct InteractivePDFCanvasView: View {
         onPreviousPage: @escaping () -> Void,
         onPencilDoubleTap: (() -> Void)? = nil,
         onPencilDrawingActiveChanged: ((Bool) -> Void)? = nil,
-        viewportSize: CGSize = .zero
+        viewportSize: CGSize = .zero,
+        stickerDataLoader: ((StampDefinition) -> Data?)? = nil
     ) {
         self.document = document
         self.pageIndex = pageIndex
@@ -4570,6 +5069,7 @@ public struct InteractivePDFCanvasView: View {
         self.onPencilDoubleTap = onPencilDoubleTap
         self.onPencilDrawingActiveChanged = onPencilDrawingActiveChanged
         self.viewportSize = viewportSize
+        self.stickerDataLoader = stickerDataLoader
     }
 
     public var body: some View {
@@ -4621,6 +5121,12 @@ public struct InteractivePDFCanvasView: View {
                             }
 
                             ZStack {
+                                Color.clear
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        selectedStampId = nil
+                                    }
+
                                 ForEach(stamps) { item in
                                     macStampOverlay(item: item, canvasSize: fittedSize)
                                 }
@@ -4630,6 +5136,7 @@ public struct InteractivePDFCanvasView: View {
                                 }
                             }
                             .frame(width: fittedSize.width, height: fittedSize.height)
+                            .coordinateSpace(name: "macStampCanvas")
                             .scaleEffect(clampedZoom)
                         }
                         .frame(width: zoomedSize.width, height: zoomedSize.height)
@@ -4679,35 +5186,140 @@ public struct InteractivePDFCanvasView: View {
 
     @ViewBuilder
     private func macStampOverlay(item: PlacedStampItem, canvasSize: CGSize) -> some View {
-        let fgColor = macHexColor(item.stamp.fgHex)
-        let bgColor = macHexColor(item.stamp.bgHex)
         let dragOffset = stampDragOffsets[item.id] ?? .zero
+        let effectiveScale = stampLiveScales[item.id] ?? item.resolvedScale
+        let effectiveRotation = stampLiveRotations[item.id] ?? item.resolvedRotation
+        let isSelected = (selectedStampId == item.id)
 
-        HStack(spacing: 5) {
-            Image(systemName: item.stamp.icon)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundColor(fgColor)
-            Text(item.stamp.title)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundColor(fgColor)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(bgColor)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(fgColor.opacity(0.6), lineWidth: 1.5)
-        )
-        .position(
+        let unrotatedStamp: StampDefinition = {
+            var s = item.stamp
+            s.rotationDegrees = 0
+            return s
+        }()
+        let stampCenter = CGPoint(
             x: CGFloat(item.xRatio) * canvasSize.width + dragOffset.width,
             y: CGFloat(item.yRatio) * canvasSize.height + dragOffset.height
         )
+
+        StampRenderedView(
+            stamp: unrotatedStamp,
+            scale: CGFloat(effectiveScale),
+            stickerData: stickerDataLoader?(item.stamp)
+        )
+        .padding(8)
+        .overlay {
+            if isSelected {
+                GeometryReader { boxGeo in
+                    let w = boxGeo.size.width
+                    let h = boxGeo.size.height
+                    let corners: [(id: Int, x: CGFloat, y: CGFloat, sx: CGFloat, sy: CGFloat)] = [
+                        (0, 0, 0, -1, -1),
+                        (1, w, 0, 1, -1),
+                        (2, 0, h, -1, 1),
+                        (3, w, h, 1, 1)
+                    ]
+
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(Color.blue.opacity(0.85), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+
+                        // Tige + poignée de rotation en haut
+                        Path { p in
+                            p.move(to: CGPoint(x: w / 2, y: 0))
+                            p.addLine(to: CGPoint(x: w / 2, y: -18))
+                        }
+                        .stroke(Color.blue.opacity(0.75), lineWidth: 1.5)
+
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 20, height: 20)
+                            .overlay(
+                                Image(systemName: "rotate.right")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(.blue)
+                            )
+                            .overlay(Circle().stroke(Color.blue, lineWidth: 1.6))
+                            .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                            .position(x: w / 2, y: -24)
+                            .gesture(
+                                DragGesture(minimumDistance: 1, coordinateSpace: .named("macStampCanvas"))
+                                    .onChanged { value in
+                                        let baseRot = stampDragBaseRotations[item.id] ?? item.resolvedRotation
+                                        if stampDragBaseRotations[item.id] == nil {
+                                            stampDragBaseRotations[item.id] = baseRot
+                                        }
+                                        let dx = value.location.x - stampCenter.x
+                                        let dy = value.location.y - stampCenter.y
+                                        let angleDeg = atan2(Double(dy), Double(dx)) * 180.0 / .pi + 90.0
+                                        stampLiveRotations[item.id] = angleDeg
+                                    }
+                                    .onEnded { _ in
+                                        let finalRot = stampLiveRotations[item.id] ?? item.resolvedRotation
+                                        stampDragBaseRotations.removeValue(forKey: item.id)
+                                        stampLiveRotations.removeValue(forKey: item.id)
+                                        var updated = item
+                                        updated.rotationDegrees = finalRot
+                                        onUpdateStamp(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
+                                    }
+                            )
+
+                        ForEach(corners, id: \.id) { corner in
+                            Circle()
+                                .fill(Color.white)
+                                .frame(width: 12, height: 12)
+                                .overlay(Circle().stroke(Color.blue, lineWidth: 1.8))
+                                .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                                .position(x: corner.x, y: corner.y)
+                                .gesture(
+                                    DragGesture(minimumDistance: 1, coordinateSpace: .named("macStampCanvas"))
+                                        .onChanged { value in
+                                            let baseScale = stampDragBaseScales[item.id] ?? item.resolvedScale
+                                            if stampDragBaseScales[item.id] == nil {
+                                                stampDragBaseScales[item.id] = baseScale
+                                            }
+                                            let startDist = max(12.0, hypot(value.startLocation.x - stampCenter.x, value.startLocation.y - stampCenter.y))
+                                            let currDist = max(12.0, hypot(value.location.x - stampCenter.x, value.location.y - stampCenter.y))
+                                            let nextScale = max(0.45, min(2.8, baseScale * Double(currDist / startDist)))
+                                            stampLiveScales[item.id] = nextScale
+                                        }
+                                        .onEnded { _ in
+                                            let finalScale = stampLiveScales[item.id] ?? item.resolvedScale
+                                            stampDragBaseScales.removeValue(forKey: item.id)
+                                            stampLiveScales.removeValue(forKey: item.id)
+                                            var updated = item
+                                            updated.scale = finalScale
+                                            onUpdateStamp(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
+                                        }
+                                )
+                        }
+
+                        Button {
+                            selectedStampId = nil
+                            onDeleteStamp(item.id)
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundStyle(.white, Color.red)
+                                .shadow(color: .black.opacity(0.2), radius: 2)
+                        }
+                        .buttonStyle(.plain)
+                        .position(x: w + 10, y: -10)
+                    }
+                }
+            }
+        }
+        .rotationEffect(.degrees(effectiveRotation))
+        .position(
+            x: stampCenter.x,
+            y: stampCenter.y
+        )
+        .onTapGesture {
+            selectedStampId = isSelected ? nil : item.id
+        }
         .gesture(
-            DragGesture()
+            DragGesture(coordinateSpace: .named("macStampCanvas"))
                 .onChanged { value in
+                    selectedStampId = item.id
                     stampDragOffsets[item.id] = value.translation
                 }
                 .onEnded { value in
@@ -4717,7 +5329,10 @@ public struct InteractivePDFCanvasView: View {
                     guard canvasSize.width > 0, canvasSize.height > 0 else { return }
                     let newX = max(0.05, min(0.95, finalX / canvasSize.width))
                     let newY = max(0.05, min(0.95, finalY / canvasSize.height))
-                    onUpdateStamp(item, newX, newY)
+                    var updated = item
+                    updated.xRatio = Double(newX)
+                    updated.yRatio = Double(newY)
+                    onUpdateStamp(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
                 }
         )
         .contextMenu {
@@ -4733,9 +5348,13 @@ public struct InteractivePDFCanvasView: View {
     private func macTextOverlay(item: PlacedTextItem, canvasSize: CGSize) -> some View {
         let color = macHexColor(item.colorHex)
         let dragOffset = textDragOffsets[item.id] ?? .zero
+        let resolvedFont = item.resolvedFontName
+        let textFont: Font = (resolvedFont == "system")
+            ? .system(size: CGFloat(item.fontSize), weight: .semibold)
+            : .custom(resolvedFont, size: CGFloat(item.fontSize))
 
         Text(item.text)
-            .font(.system(size: CGFloat(item.fontSize), weight: .semibold))
+            .font(textFont)
             .foregroundColor(color)
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 8)

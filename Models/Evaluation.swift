@@ -226,19 +226,125 @@ public struct EvaluationMetadata: Codable, Hashable, Sendable {
 
 // MARK: - Modèles d'Annotations Atelier (Fichier Sidecar Configuration/Annotations/*.annotations.json)
 
+public enum StampBorderStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+    case none = "none"
+    case cleanFrame = "cleanFrame"
+    case handFrame = "handFrame"
+    case handCircle = "handCircle"
+    case seal = "seal"
+    case underline = "underline"
+    case highlight = "highlight"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .none: return "Aucun contour"
+        case .cleanFrame: return "Cadre propre"
+        case .handFrame: return "Cadre à main levée"
+        case .handCircle: return "Entouré à main levée"
+        case .seal: return "Sceau rond"
+        case .underline: return "Souligné au stylo"
+        case .highlight: return "Surligné stabilo"
+        }
+    }
+}
+
+public enum StampTextAlignment: String, Codable, CaseIterable, Identifiable, Sendable {
+    case leading = "leading"
+    case center = "center"
+    case trailing = "trailing"
+
+    public var id: String { rawValue }
+}
+
 public struct StampDefinition: Identifiable, Codable, Hashable, Sendable {
     public let id: String
     public let title: String
     public let icon: String
     public let bgHex: String
     public let fgHex: String
+    public var fontName: String?
+    public var fontSize: Double?
+    public var textAlignment: StampTextAlignment?
+    public var rotationDegrees: Double?
+    public var borderStyle: StampBorderStyle?
+    public var isFavorite: Bool?
+    public var isCustom: Bool?
+    /// Nom du fichier PNG si c'est un Sticker (bundle ou `Configuration/Stickers/`)
+    public var stickerFileName: String?
+    public var isBuiltInSticker: Bool?
 
-    public init(id: String, title: String, icon: String, bgHex: String, fgHex: String) {
+    public init(
+        id: String,
+        title: String,
+        icon: String = "",
+        bgHex: String = "FFFFFF",
+        fgHex: String = "EF4444",
+        fontName: String? = nil,
+        fontSize: Double? = nil,
+        textAlignment: StampTextAlignment? = nil,
+        rotationDegrees: Double? = nil,
+        borderStyle: StampBorderStyle? = nil,
+        isFavorite: Bool? = nil,
+        isCustom: Bool? = nil,
+        stickerFileName: String? = nil,
+        isBuiltInSticker: Bool? = nil
+    ) {
         self.id = id
         self.title = title
         self.icon = icon
         self.bgHex = bgHex
         self.fgHex = fgHex
+        self.fontName = fontName
+        self.fontSize = fontSize
+        self.textAlignment = textAlignment
+        self.rotationDegrees = rotationDegrees
+        self.borderStyle = borderStyle
+        self.isFavorite = isFavorite
+        self.isCustom = isCustom
+        self.stickerFileName = stickerFileName
+        self.isBuiltInSticker = isBuiltInSticker
+    }
+
+    public var isSticker: Bool {
+        !(stickerFileName ?? "").isEmpty
+    }
+
+    public var resolvedFontName: String {
+        fontName ?? AnnotationFontOption.defaultFontID
+    }
+
+    public var resolvedFontSize: Double {
+        fontSize ?? 15.0
+    }
+
+    public var resolvedBorderStyle: StampBorderStyle {
+        borderStyle ?? .cleanFrame
+    }
+
+    public var resolvedRotation: Double {
+        rotationDegrees ?? 0.0
+    }
+
+    public var resolvedAlignment: StampTextAlignment {
+        textAlignment ?? .center
+    }
+}
+
+public struct CustomStampsConfig: Codable, Hashable, Sendable {
+    public var customStamps: [StampDefinition]
+    public var favoriteIds: [String]
+    public var importedStickerFiles: [String]
+
+    public init(
+        customStamps: [StampDefinition] = [],
+        favoriteIds: [String] = [],
+        importedStickerFiles: [String] = []
+    ) {
+        self.customStamps = customStamps
+        self.favoriteIds = favoriteIds
+        self.importedStickerFiles = importedStickerFiles
     }
 }
 
@@ -247,13 +353,59 @@ public struct PlacedStampItem: Identifiable, Codable, Hashable, Sendable {
     public let stamp: StampDefinition
     public var xRatio: Double // 0.0 ... 1.0 coordonnée relative à la largeur
     public var yRatio: Double // 0.0 ... 1.0 coordonnée relative à la hauteur
+    public var scale: Double?
+    public var rotationDegrees: Double?
 
-    public init(id: UUID = UUID(), stamp: StampDefinition, xRatio: Double = 0.5, yRatio: Double = 0.5) {
+    public init(
+        id: UUID = UUID(),
+        stamp: StampDefinition,
+        xRatio: Double = 0.5,
+        yRatio: Double = 0.5,
+        scale: Double? = nil,
+        rotationDegrees: Double? = nil
+    ) {
         self.id = id
         self.stamp = stamp
         self.xRatio = xRatio
         self.yRatio = yRatio
+        self.scale = scale
+        self.rotationDegrees = rotationDegrees
     }
+
+    public var resolvedScale: Double {
+        max(0.45, min(2.8, scale ?? 1.0))
+    }
+
+    public var resolvedRotation: Double {
+        rotationDegrees ?? stamp.resolvedRotation
+    }
+}
+
+public struct AnnotationFontOption: Identifiable, Hashable, Sendable {
+    public let id: String // PostScript name (ex: "HomemadeApple-Regular"), ou "system"
+    public let displayName: String
+    public let category: String
+
+    public static let defaultFontID = "HomemadeApple-Regular"
+
+    public static let allFonts: [AnnotationFontOption] = [
+        // Polices manuscrites / cursives embarquées (Google Fonts)
+        AnnotationFontOption(id: "HomemadeApple-Regular", displayName: "Homemade Apple", category: "Cursive"),
+        AnnotationFontOption(id: "Caveat-Regular", displayName: "Caveat", category: "Manuscrite"),
+        AnnotationFontOption(id: "Kalam-Regular", displayName: "Kalam", category: "Stylo bille"),
+        AnnotationFontOption(id: "DancingScript-Regular", displayName: "Dancing Script", category: "Cursive"),
+        AnnotationFontOption(id: "PatrickHand-Regular", displayName: "Patrick Hand", category: "Manuscrite"),
+        // Polices manuscrites natives Apple (macOS + iPadOS)
+        AnnotationFontOption(id: "Noteworthy-Light", displayName: "Noteworthy Fin", category: "Stylo"),
+        AnnotationFontOption(id: "Noteworthy-Bold", displayName: "Noteworthy Gras", category: "Feutre"),
+        AnnotationFontOption(id: "BradleyHandITCTT-Bold", displayName: "Bradley Hand", category: "Feutre"),
+        AnnotationFontOption(id: "MarkerFelt-Thin", displayName: "Marker Felt Fin", category: "Marqueur"),
+        AnnotationFontOption(id: "MarkerFelt-Wide", displayName: "Marker Felt Large", category: "Marqueur"),
+        AnnotationFontOption(id: "ChalkboardSE-Regular", displayName: "Chalkboard SE", category: "Arrondie"),
+        AnnotationFontOption(id: "SnellRoundhand-Bold", displayName: "Snell Roundhand", category: "Plume"),
+        // Police standard
+        AnnotationFontOption(id: "system", displayName: "Système (SF Pro)", category: "Standard")
+    ]
 }
 
 public struct PlacedTextItem: Identifiable, Codable, Hashable, Sendable {
@@ -261,6 +413,7 @@ public struct PlacedTextItem: Identifiable, Codable, Hashable, Sendable {
     public var text: String
     public var fontSize: Double
     public var colorHex: String
+    public var fontName: String?
     public var xRatio: Double
     public var yRatio: Double
 
@@ -269,6 +422,7 @@ public struct PlacedTextItem: Identifiable, Codable, Hashable, Sendable {
         text: String,
         fontSize: Double = 16,
         colorHex: String = "EF4444",
+        fontName: String? = AnnotationFontOption.defaultFontID,
         xRatio: Double = 0.5,
         yRatio: Double = 0.5
     ) {
@@ -276,8 +430,13 @@ public struct PlacedTextItem: Identifiable, Codable, Hashable, Sendable {
         self.text = text
         self.fontSize = fontSize
         self.colorHex = colorHex
+        self.fontName = fontName
         self.xRatio = xRatio
         self.yRatio = yRatio
+    }
+
+    public var resolvedFontName: String {
+        fontName ?? "system"
     }
 }
 

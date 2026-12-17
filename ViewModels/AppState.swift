@@ -74,6 +74,9 @@ public final class AppState: @unchecked Sendable {
         }
     }
 
+    // MARK: - Tampons personnalisés & Stickers PNG
+    public var customStampsConfig: CustomStampsConfig = CustomStampsConfig()
+
     private static func deduplicatedOpenScans(_ scans: [StorageManager.ScanItem]) -> [StorageManager.ScanItem] {
         var seen = Set<String>()
         var result: [StorageManager.ScanItem] = []
@@ -689,6 +692,7 @@ public final class AppState: @unchecked Sendable {
         if let localSettings = storageManager.loadLocalSettingsSync() {
             self.settings = localSettings
         }
+        self.customStampsConfig = storageManager.loadLocalCustomStampsConfigSync()
         if let localStudents = storageManager.loadLocalStudentsSync() {
             self.students = localStudents
         }
@@ -894,6 +898,9 @@ public final class AppState: @unchecked Sendable {
                 } else {
                     self.settings = try await storageManager.loadSettings()
                 }
+                let loadedStamps = await storageManager.loadCustomStampsConfig()
+                self.customStampsConfig = loadedStamps
+                await storageManager.syncImportedStickersIfNeeded(loadedStamps.importedStickerFiles)
 
                 if let studs = storageManager.loadLocalStudentsSync() {
                     self.students = studs
