@@ -1044,18 +1044,20 @@ public struct Step1CorrectionStudioView: View {
                         scheduleSidecarSave(for: scan)
                         appState.updateEvaluationProgress(for: scan.rawFileName, annotatedPage: currentPageIndex + 1, totalPages: totalPages)
                     },
-                    onUpdateStamp: { updated, oldX, oldY in
-                        if abs(oldX - CGFloat(updated.xRatio)) > 0.001 || abs(oldY - CGFloat(updated.yRatio)) > 0.001 {
-                            recordAction(.moveStamp(pageIndex: currentPageIndex, id: updated.id, fromX: oldX, fromY: oldY, toX: CGFloat(updated.xRatio), toY: CGFloat(updated.yRatio)))
+                    onUpdateStamp: { updated, _, _ in
+                        if let oldItem = scanStamps[activeScanName]?[currentPageIndex]?.first(where: { $0.id == updated.id }),
+                           oldItem != updated {
+                            recordAction(.updateStamp(pageIndex: currentPageIndex, oldStamp: oldItem, newStamp: updated))
                         }
                         updatePlacedStamp(updated)
                     },
                     onDeleteStamp: { stampId in
                         deletePlacedStamp(id: stampId)
                     },
-                    onUpdateText: { updated, oldX, oldY in
-                        if abs(oldX - CGFloat(updated.xRatio)) > 0.001 || abs(oldY - CGFloat(updated.yRatio)) > 0.001 {
-                            recordAction(.moveText(pageIndex: currentPageIndex, id: updated.id, fromX: oldX, fromY: oldY, toX: CGFloat(updated.xRatio), toY: CGFloat(updated.yRatio)))
+                    onUpdateText: { updated, _, _ in
+                        if let oldItem = scanTexts[activeScanName]?[currentPageIndex]?.first(where: { $0.id == updated.id }),
+                           oldItem != updated {
+                            recordAction(.updateText(pageIndex: currentPageIndex, oldText: oldItem, newText: updated))
                         }
                         updatePlacedText(updated)
                     },
@@ -1470,7 +1472,7 @@ public struct Step1CorrectionStudioView: View {
                     }
                     isStickerPopoverPresented = !wasOpen
                 } label: {
-                    Image(systemName: "sparkles")
+                    Image(systemName: "photo")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(isStickerPopoverPresented ? Color(hex: "F59E0B") : .primary.opacity(0.8))
                         .frame(width: 32, height: 32)
@@ -2536,11 +2538,11 @@ public struct Step1CorrectionStudioView: View {
         case strokeDrawing(pageIndex: Int, oldDrawing: PKDrawing, newDrawing: PKDrawing)
         case addStamp(pageIndex: Int, stamp: PlacedStampItem)
         case deleteStamp(pageIndex: Int, stamp: PlacedStampItem)
-        case moveStamp(pageIndex: Int, id: UUID, fromX: CGFloat, fromY: CGFloat, toX: CGFloat, toY: CGFloat)
+        case updateStamp(pageIndex: Int, oldStamp: PlacedStampItem, newStamp: PlacedStampItem)
         case addText(pageIndex: Int, text: PlacedTextItem)
         case deleteText(pageIndex: Int, text: PlacedTextItem)
         case editText(pageIndex: Int, id: UUID, oldText: String, newText: String)
-        case moveText(pageIndex: Int, id: UUID, fromX: CGFloat, fromY: CGFloat, toX: CGFloat, toY: CGFloat)
+        case updateText(pageIndex: Int, oldText: PlacedTextItem, newText: PlacedTextItem)
     }
 
     private func recordAction(_ action: CorrectionAction) {
@@ -2629,13 +2631,12 @@ public struct Step1CorrectionStudioView: View {
                 scanStamps[name]?[pageIndex]?.removeAll(where: { $0.id == stamp.id })
             }
 
-        case .moveStamp(let pageIndex, let id, let fromX, let fromY, let toX, let toY):
+        case .updateStamp(let pageIndex, let oldStamp, let newStamp):
             if currentPageIndex != pageIndex {
                 changePage(to: pageIndex)
             }
-            if let idx = scanStamps[name]?[pageIndex]?.firstIndex(where: { $0.id == id }) {
-                scanStamps[name]?[pageIndex]?[idx].xRatio = Double(isUndo ? fromX : toX)
-                scanStamps[name]?[pageIndex]?[idx].yRatio = Double(isUndo ? fromY : toY)
+            if let idx = scanStamps[name]?[pageIndex]?.firstIndex(where: { $0.id == oldStamp.id }) {
+                scanStamps[name]?[pageIndex]?[idx] = isUndo ? oldStamp : newStamp
             }
 
         case .addText(let pageIndex, let text):
@@ -2670,13 +2671,12 @@ public struct Step1CorrectionStudioView: View {
                 scanTexts[name]?[pageIndex]?[idx].text = isUndo ? oldText : newText
             }
 
-        case .moveText(let pageIndex, let id, let fromX, let fromY, let toX, let toY):
+        case .updateText(let pageIndex, let oldText, let newText):
             if currentPageIndex != pageIndex {
                 changePage(to: pageIndex)
             }
-            if let idx = scanTexts[name]?[pageIndex]?.firstIndex(where: { $0.id == id }) {
-                scanTexts[name]?[pageIndex]?[idx].xRatio = Double(isUndo ? fromX : toX)
-                scanTexts[name]?[pageIndex]?[idx].yRatio = Double(isUndo ? fromY : toY)
+            if let idx = scanTexts[name]?[pageIndex]?.firstIndex(where: { $0.id == oldText.id }) {
+                scanTexts[name]?[pageIndex]?[idx] = isUndo ? oldText : newText
             }
         }
     }
@@ -4110,6 +4110,12 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
         doubleTap.numberOfTapsRequired = 2
         scrollView.addGestureRecognizer(doubleTap)
 
+        // Tap dans le vide pour désélectionner le tampon ou texte actif
+        let backgroundTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleBackgroundTap(_:)))
+        backgroundTap.cancelsTouchesInView = false
+        backgroundTap.require(toFail: doubleTap)
+        scrollView.addGestureRecognizer(backgroundTap)
+
         // Swipes horizontaux pour changer de page (quand zoom == 1.0)
         let swipeLeft = UISwipeGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSwipeLeft(_:)))
         swipeLeft.direction = .left
@@ -4226,6 +4232,11 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
         }
 
         // 3. Synchronisation des tampons et textes
+        if let prevTool = coordinator.lastTool, prevTool != tool {
+            coordinator.selectedStampId = nil
+            coordinator.selectedTextId = nil
+        }
+        coordinator.lastTool = tool
         coordinator.syncStampsAndTexts(stamps: stamps, texts: texts)
 
         // 4. Effet "copie qui glisse" lors du changement de page
@@ -4354,6 +4365,12 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
         var isZoomingFromUser: Bool = false
         var selectedStampId: UUID? = nil
         var selectedTextId: UUID? = nil
+        var lastTool: CorrectionToolType? = nil
+        var lastSyncedStamps: [PlacedStampItem] = []
+        var lastSyncedTexts: [PlacedTextItem] = []
+        var lastSyncedSelectedStampId: UUID? = nil
+        var lastSyncedSelectedTextId: UUID? = nil
+        var lastSyncedOverlaySize: CGSize = .zero
         weak var swipeLeft: UISwipeGestureRecognizer?
         weak var swipeRight: UISwipeGestureRecognizer?
         weak var activeTransitionSnapshot: UIView?
@@ -4448,6 +4465,20 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
             }
         }
 
+        @objc func handleBackgroundTap(_ gesture: UITapGestureRecognizer) {
+            if let overlay = stampsOverlay {
+                let pt = gesture.location(in: overlay)
+                if overlay.hitTest(pt, with: nil) != nil {
+                    return
+                }
+            }
+            if selectedStampId != nil || selectedTextId != nil {
+                selectedStampId = nil
+                selectedTextId = nil
+                syncStampsAndTexts(stamps: parent.stamps, texts: parent.texts)
+            }
+        }
+
         @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
             guard let sv = scrollView, let container = containerView else { return }
             if sv.zoomScale > 1.05 {
@@ -4496,6 +4527,26 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
             let w = container.bounds.width
             let h = container.bounds.height
             guard w > 0, h > 0 else { return }
+
+            let hasActiveGesture = overlay.subviews.contains { view in
+                (view.gestureRecognizers ?? []).contains { $0.state == .began || $0.state == .changed }
+            }
+            if hasActiveGesture { return }
+
+            let currentSize = CGSize(width: w, height: h)
+            if stamps == lastSyncedStamps &&
+                texts == lastSyncedTexts &&
+                selectedStampId == lastSyncedSelectedStampId &&
+                selectedTextId == lastSyncedSelectedTextId &&
+                currentSize == lastSyncedOverlaySize {
+                return
+            }
+
+            lastSyncedStamps = stamps
+            lastSyncedTexts = texts
+            lastSyncedSelectedStampId = selectedStampId
+            lastSyncedSelectedTextId = selectedTextId
+            lastSyncedOverlaySize = currentSize
 
             overlay.subviews.forEach { $0.removeFromSuperview() }
 
@@ -4713,7 +4764,7 @@ private final class StampBadgeUIKitView: UIView {
             deleteBtn.tintColor = UIColor.systemRed
             deleteBtn.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.95)
             deleteBtn.layer.cornerRadius = 10
-            deleteBtn.frame = CGRect(x: fitted.width + 2, y: -10, width: 20, height: 20)
+            deleteBtn.frame = CGRect(x: fitted.width + 6, y: fitted.height / 2 - 10, width: 20, height: 20)
             deleteBtn.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)
             addSubview(deleteBtn)
         }
@@ -4735,7 +4786,7 @@ private final class StampBadgeUIKitView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        return bounds.insetBy(dx: -26, dy: -38).contains(point)
+        return bounds.insetBy(dx: -30, dy: -38).contains(point)
     }
 
     @objc func handleTap() {
@@ -4943,7 +4994,7 @@ private final class TextBadgeUIKitView: UIView {
             deleteBtn.tintColor = UIColor.systemRed
             deleteBtn.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.95)
             deleteBtn.layer.cornerRadius = 10
-            deleteBtn.frame = CGRect(x: fitted.width + 2, y: -10, width: 20, height: 20)
+            deleteBtn.frame = CGRect(x: fitted.width + 6, y: fitted.height / 2 - 10, width: 20, height: 20)
             deleteBtn.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)
             addSubview(deleteBtn)
         }
@@ -4965,7 +5016,7 @@ private final class TextBadgeUIKitView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        return bounds.insetBy(dx: -26, dy: -38).contains(point)
+        return bounds.insetBy(dx: -30, dy: -38).contains(point)
     }
 
     @objc func deleteTapped() {
@@ -5376,6 +5427,10 @@ public struct InteractivePDFCanvasView: View {
                     )
                 }
                 .scrollDisabled(clampedZoom <= 1.02)
+                .onChange(of: tool) { _, _ in
+                    selectedStampId = nil
+                    selectedTextId = nil
+                }
                 .gesture(
                     MagnifyGesture()
                         .onChanged { value in
@@ -5463,7 +5518,7 @@ public struct InteractivePDFCanvasView: View {
                             )
                             .overlay(Circle().stroke(Color.blue, lineWidth: 1.6))
                             .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-                            .position(x: w / 2, y: -24)
+                            .contentShape(Circle().inset(by: -6))
                             .gesture(
                                 DragGesture(minimumDistance: 1, coordinateSpace: .named("macStampCanvas"))
                                     .onChanged { value in
@@ -5485,6 +5540,7 @@ public struct InteractivePDFCanvasView: View {
                                         onUpdateStamp(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
                                     }
                             )
+                            .position(x: w / 2, y: -24)
 
                         ForEach(corners, id: \.id) { corner in
                             Circle()
@@ -5492,7 +5548,7 @@ public struct InteractivePDFCanvasView: View {
                                 .frame(width: 12, height: 12)
                                 .overlay(Circle().stroke(Color.blue, lineWidth: 1.8))
                                 .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-                                .position(x: corner.x, y: corner.y)
+                                .contentShape(Circle().inset(by: -6))
                                 .gesture(
                                     DragGesture(minimumDistance: 1, coordinateSpace: .named("macStampCanvas"))
                                         .onChanged { value in
@@ -5514,6 +5570,7 @@ public struct InteractivePDFCanvasView: View {
                                             onUpdateStamp(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
                                         }
                                 )
+                                .position(x: corner.x, y: corner.y)
                         }
 
                         Button {
@@ -5526,16 +5583,12 @@ public struct InteractivePDFCanvasView: View {
                                 .shadow(color: .black.opacity(0.2), radius: 2)
                         }
                         .buttonStyle(.plain)
-                        .position(x: w + 10, y: -10)
+                        .position(x: w + 16, y: h / 2)
                     }
                 }
             }
         }
         .rotationEffect(.degrees(effectiveRotation))
-        .position(
-            x: stampCenter.x,
-            y: stampCenter.y
-        )
         .onTapGesture {
             selectedTextId = nil
             selectedStampId = isSelected ? nil : item.id
@@ -5543,11 +5596,11 @@ public struct InteractivePDFCanvasView: View {
         .gesture(
             DragGesture(coordinateSpace: .named("macStampCanvas"))
                 .onChanged { value in
-                    selectedTextId = nil
-                    selectedStampId = item.id
                     stampDragOffsets[item.id] = value.translation
                 }
                 .onEnded { value in
+                    selectedTextId = nil
+                    selectedStampId = item.id
                     let finalX = CGFloat(item.xRatio) * canvasSize.width + value.translation.width
                     let finalY = CGFloat(item.yRatio) * canvasSize.height + value.translation.height
                     stampDragOffsets.removeValue(forKey: item.id)
@@ -5559,6 +5612,10 @@ public struct InteractivePDFCanvasView: View {
                     updated.yRatio = Double(newY)
                     onUpdateStamp(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
                 }
+        )
+        .position(
+            x: stampCenter.x,
+            y: stampCenter.y
         )
         .contextMenu {
             Button(role: .destructive) {
@@ -5632,7 +5689,7 @@ public struct InteractivePDFCanvasView: View {
                                 )
                                 .overlay(Circle().stroke(Color.blue, lineWidth: 1.6))
                                 .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-                                .position(x: w / 2, y: -24)
+                                .contentShape(Circle().inset(by: -6))
                                 .gesture(
                                     DragGesture(minimumDistance: 1, coordinateSpace: .named("macStampCanvas"))
                                         .onChanged { value in
@@ -5653,6 +5710,7 @@ public struct InteractivePDFCanvasView: View {
                                             onUpdateText(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
                                         }
                                 )
+                                .position(x: w / 2, y: -24)
 
                             ForEach(corners, id: \.id) { corner in
                                 Circle()
@@ -5660,7 +5718,7 @@ public struct InteractivePDFCanvasView: View {
                                     .frame(width: 12, height: 12)
                                     .overlay(Circle().stroke(Color.blue, lineWidth: 1.8))
                                     .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-                                    .position(x: corner.x, y: corner.y)
+                                    .contentShape(Circle().inset(by: -6))
                                     .gesture(
                                         DragGesture(minimumDistance: 1, coordinateSpace: .named("macStampCanvas"))
                                             .onChanged { value in
@@ -5682,6 +5740,7 @@ public struct InteractivePDFCanvasView: View {
                                                 onUpdateText(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
                                             }
                                     )
+                                    .position(x: corner.x, y: corner.y)
                             }
 
                             Button {
@@ -5694,16 +5753,12 @@ public struct InteractivePDFCanvasView: View {
                                     .shadow(color: .black.opacity(0.2), radius: 2)
                             }
                             .buttonStyle(.plain)
-                            .position(x: w + 10, y: -10)
+                            .position(x: w + 16, y: h / 2)
                         }
                     }
                 }
             }
             .rotationEffect(.degrees(effectiveRotation))
-            .position(
-                x: textCenter.x,
-                y: textCenter.y
-            )
             .onTapGesture {
                 selectedStampId = nil
                 if isSelected {
@@ -5715,19 +5770,26 @@ public struct InteractivePDFCanvasView: View {
             .gesture(
                 DragGesture(coordinateSpace: .named("macStampCanvas"))
                     .onChanged { value in
-                        selectedStampId = nil
-                        selectedTextId = item.id
                         textDragOffsets[item.id] = value.translation
                     }
                     .onEnded { value in
+                        selectedStampId = nil
+                        selectedTextId = item.id
                         let finalX = CGFloat(item.xRatio) * canvasSize.width + value.translation.width
                         let finalY = CGFloat(item.yRatio) * canvasSize.height + value.translation.height
                         textDragOffsets.removeValue(forKey: item.id)
                         guard canvasSize.width > 0, canvasSize.height > 0 else { return }
                         let newX = max(0.05, min(0.95, finalX / canvasSize.width))
                         let newY = max(0.05, min(0.95, finalY / canvasSize.height))
-                        onUpdateText(item, newX, newY)
+                        var updated = item
+                        updated.xRatio = Double(newX)
+                        updated.yRatio = Double(newY)
+                        onUpdateText(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
                     }
+            )
+            .position(
+                x: textCenter.x,
+                y: textCenter.y
             )
             .contextMenu {
                 Button {
