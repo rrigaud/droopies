@@ -176,14 +176,15 @@ public struct StampRenderedView: View {
             .overlay(Circle().stroke(inkColor.opacity(0.5), lineWidth: 0.9 * scale).padding(3.5 * scale))
 
         case .underline:
-            VStack(alignment: horizontalAlignment, spacing: 1 * scale) {
-                textContent
-                HandDrawnUnderlineShape()
-                    .stroke(inkColor.opacity(0.92), style: StrokeStyle(lineWidth: 2.0 * scale, lineCap: .round))
-                    .frame(height: 8 * scale)
-            }
-            .padding(.horizontal, 6 * scale)
-            .padding(.vertical, 3 * scale)
+            textContent
+                .padding(.bottom, 9 * scale)
+                .overlay(alignment: .bottom) {
+                    HandDrawnUnderlineShape()
+                        .stroke(inkColor.opacity(0.92), style: StrokeStyle(lineWidth: 2.0 * scale, lineCap: .round, lineJoin: .round))
+                        .frame(height: 10 * scale)
+                }
+                .padding(.horizontal, 6 * scale)
+                .padding(.vertical, 3 * scale)
 
         case .highlight:
             textContent
@@ -258,14 +259,17 @@ private struct HandDrawnUnderlineShape: Shape {
         // Premier coup de stylo rapide (légèrement montant)
         p.move(to: CGPoint(x: rect.minX - 2, y: rect.minY + 3))
         p.addQuadCurve(
-            to: CGPoint(x: rect.maxX + 3, y: rect.minY + 1),
-            control: CGPoint(x: rect.midX - 8, y: rect.minY - 1.5)
+            to: CGPoint(x: rect.maxX + 2, y: rect.minY + 0.8),
+            control: CGPoint(x: rect.midX, y: rect.minY + 2.4)
         )
-        // Retour rapide en dessous (double soulignement nerveux)
-        p.move(to: CGPoint(x: rect.minX + 6, y: rect.maxY - 1))
+        // Aller-retour continu en Z rapide (D1)
         p.addQuadCurve(
-            to: CGPoint(x: rect.maxX - 4, y: rect.maxY - 2.5),
-            control: CGPoint(x: rect.midX + 10, y: rect.maxY + 1.5)
+            to: CGPoint(x: rect.minX + rect.width * 0.14, y: rect.minY + rect.height * 0.55),
+            control: CGPoint(x: rect.minX + rect.width * 0.62, y: rect.minY + rect.height * 0.36)
+        )
+        p.addQuadCurve(
+            to: CGPoint(x: rect.minX + rect.width * 0.88, y: rect.maxY - 0.5),
+            control: CGPoint(x: rect.minX + rect.width * 0.48, y: rect.maxY - 1.2)
         )
         return p
     }
@@ -274,15 +278,15 @@ private struct HandDrawnUnderlineShape: Shape {
 private struct HandDrawnHighlightShape: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
-        p.move(to: CGPoint(x: rect.minX + 2, y: rect.minY + 2))
+        p.move(to: CGPoint(x: rect.minX - 4, y: rect.minY + 3))
         p.addQuadCurve(
-            to: CGPoint(x: rect.maxX, y: rect.minY),
-            control: CGPoint(x: rect.midX - 6, y: rect.minY + 3)
+            to: CGPoint(x: rect.maxX + 6, y: rect.minY + 6),
+            control: CGPoint(x: rect.midX, y: rect.minY - 2)
         )
-        p.addLine(to: CGPoint(x: rect.maxX - 4, y: rect.maxY - 1))
+        p.addLine(to: CGPoint(x: rect.maxX + 1, y: rect.maxY - 2))
         p.addQuadCurve(
-            to: CGPoint(x: rect.minX - 2, y: rect.maxY),
-            control: CGPoint(x: rect.midX + 6, y: rect.maxY - 2)
+            to: CGPoint(x: rect.minX - 7, y: rect.maxY - 5),
+            control: CGPoint(x: rect.midX - 8, y: rect.maxY + 2)
         )
         p.closeSubpath()
         return p
@@ -292,15 +296,15 @@ private struct HandDrawnHighlightShape: Shape {
 private struct HandDrawnHighlightSecondaryShape: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
-        p.move(to: CGPoint(x: rect.minX + 8, y: rect.minY + 5))
+        p.move(to: CGPoint(x: rect.minX + 6, y: rect.minY - 1))
         p.addQuadCurve(
-            to: CGPoint(x: rect.maxX + 4, y: rect.minY + 2),
-            control: CGPoint(x: rect.midX, y: rect.minY + 6)
+            to: CGPoint(x: rect.maxX - 3, y: rect.minY + 2),
+            control: CGPoint(x: rect.midX + 10, y: rect.minY + 4)
         )
-        p.addLine(to: CGPoint(x: rect.maxX + 1, y: rect.maxY - 3))
+        p.addLine(to: CGPoint(x: rect.maxX + 4, y: rect.maxY + 2))
         p.addQuadCurve(
-            to: CGPoint(x: rect.minX + 4, y: rect.maxY - 1),
-            control: CGPoint(x: rect.midX - 6, y: rect.maxY - 5)
+            to: CGPoint(x: rect.minX + 2, y: rect.maxY - 1),
+            control: CGPoint(x: rect.midX, y: rect.maxY - 3)
         )
         p.closeSubpath()
         return p

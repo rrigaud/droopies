@@ -336,15 +336,33 @@ public struct CustomStampsConfig: Codable, Hashable, Sendable {
     public var customStamps: [StampDefinition]
     public var favoriteIds: [String]
     public var importedStickerFiles: [String]
+    public var hiddenBuiltInIds: [String]
 
     public init(
         customStamps: [StampDefinition] = [],
         favoriteIds: [String] = [],
-        importedStickerFiles: [String] = []
+        importedStickerFiles: [String] = [],
+        hiddenBuiltInIds: [String] = []
     ) {
         self.customStamps = customStamps
         self.favoriteIds = favoriteIds
         self.importedStickerFiles = importedStickerFiles
+        self.hiddenBuiltInIds = hiddenBuiltInIds
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case customStamps
+        case favoriteIds
+        case importedStickerFiles
+        case hiddenBuiltInIds
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.customStamps = try container.decodeIfPresent([StampDefinition].self, forKey: .customStamps) ?? []
+        self.favoriteIds = try container.decodeIfPresent([String].self, forKey: .favoriteIds) ?? []
+        self.importedStickerFiles = try container.decodeIfPresent([String].self, forKey: .importedStickerFiles) ?? []
+        self.hiddenBuiltInIds = try container.decodeIfPresent([String].self, forKey: .hiddenBuiltInIds) ?? []
     }
 }
 
@@ -416,6 +434,7 @@ public struct PlacedTextItem: Identifiable, Codable, Hashable, Sendable {
     public var fontName: String?
     public var xRatio: Double
     public var yRatio: Double
+    public var rotationDegrees: Double?
 
     public init(
         id: UUID = UUID(),
@@ -424,7 +443,8 @@ public struct PlacedTextItem: Identifiable, Codable, Hashable, Sendable {
         colorHex: String = "EF4444",
         fontName: String? = AnnotationFontOption.defaultFontID,
         xRatio: Double = 0.5,
-        yRatio: Double = 0.5
+        yRatio: Double = 0.5,
+        rotationDegrees: Double? = nil
     ) {
         self.id = id
         self.text = text
@@ -433,10 +453,15 @@ public struct PlacedTextItem: Identifiable, Codable, Hashable, Sendable {
         self.fontName = fontName
         self.xRatio = xRatio
         self.yRatio = yRatio
+        self.rotationDegrees = rotationDegrees
     }
 
     public var resolvedFontName: String {
         fontName ?? "system"
+    }
+
+    public var resolvedRotation: Double {
+        rotationDegrees ?? 0
     }
 }
 

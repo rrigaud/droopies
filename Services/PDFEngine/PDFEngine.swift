@@ -515,23 +515,38 @@ public final class PDFEngine: @unchecked Sendable {
                 context.setLineWidth(1.9 * uiScale)
                 context.strokeEllipse(in: circleRect)
             case .underline:
+                let ux0 = rect.minX + padH
+                let ux1 = rect.maxX - padH
+                let uw = max(12 * uiScale, ux1 - ux0)
+                let uy = rect.maxY - padV + 2 * uiScale
                 context.setStrokeColor(fgColor.copy(alpha: 0.92) ?? fgColor)
                 context.setLineWidth(2.0 * uiScale)
                 context.setLineCap(.round)
-                context.move(to: CGPoint(x: rect.minX, y: rect.maxY - 2 * uiScale))
-                context.addQuadCurve(to: CGPoint(x: rect.maxX + 3 * uiScale, y: rect.maxY - 4 * uiScale), control: CGPoint(x: rect.midX - 6 * uiScale, y: rect.maxY - 5 * uiScale))
-                context.move(to: CGPoint(x: rect.minX + 6 * uiScale, y: rect.maxY + 2 * uiScale))
-                context.addQuadCurve(to: CGPoint(x: rect.maxX - 4 * uiScale, y: rect.maxY + 0.5 * uiScale), control: CGPoint(x: rect.midX + 8 * uiScale, y: rect.maxY + 3 * uiScale))
+                context.setLineJoin(.round)
+                context.move(to: CGPoint(x: ux0, y: uy))
+                context.addQuadCurve(to: CGPoint(x: ux1 + 2 * uiScale, y: uy - 0.7 * uiScale), control: CGPoint(x: ux0 + uw * 0.5, y: uy + 1.0 * uiScale))
+                context.addQuadCurve(to: CGPoint(x: ux0 + uw * 0.14, y: uy + 3.8 * uiScale), control: CGPoint(x: ux0 + uw * 0.62, y: uy + 2.2 * uiScale))
+                context.addQuadCurve(to: CGPoint(x: ux0 + uw * 0.88, y: uy + 6.8 * uiScale), control: CGPoint(x: ux0 + uw * 0.48, y: uy + 6.0 * uiScale))
                 context.strokePath()
             case .highlight:
                 let hlPath = CGMutablePath()
-                hlPath.move(to: CGPoint(x: rect.minX + 3 * uiScale, y: rect.minY + 2 * uiScale))
-                hlPath.addQuadCurve(to: CGPoint(x: rect.maxX - 1 * uiScale, y: rect.minY), control: CGPoint(x: rect.midX, y: rect.minY + 2.5 * uiScale))
-                hlPath.addLine(to: CGPoint(x: rect.maxX - 4 * uiScale, y: rect.maxY - 1.5 * uiScale))
-                hlPath.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY), control: CGPoint(x: rect.midX - 6 * uiScale, y: rect.maxY - 2.5 * uiScale))
+                hlPath.move(to: CGPoint(x: rect.minX - 4 * uiScale, y: rect.minY + 3 * uiScale))
+                hlPath.addQuadCurve(to: CGPoint(x: rect.maxX + 6 * uiScale, y: rect.minY + 6 * uiScale), control: CGPoint(x: rect.midX, y: rect.minY - 2 * uiScale))
+                hlPath.addLine(to: CGPoint(x: rect.maxX + 1 * uiScale, y: rect.maxY - 2 * uiScale))
+                hlPath.addQuadCurve(to: CGPoint(x: rect.minX - 7 * uiScale, y: rect.maxY - 5 * uiScale), control: CGPoint(x: rect.midX - 8 * uiScale, y: rect.maxY + 2 * uiScale))
                 hlPath.closeSubpath()
                 context.addPath(hlPath)
-                context.setFillColor(fgColor.copy(alpha: 0.22) ?? fgColor)
+                context.setFillColor(fgColor.copy(alpha: 0.24) ?? fgColor)
+                context.fillPath()
+
+                let hlPath2 = CGMutablePath()
+                hlPath2.move(to: CGPoint(x: rect.minX + 6 * uiScale, y: rect.minY - 1 * uiScale))
+                hlPath2.addQuadCurve(to: CGPoint(x: rect.maxX - 3 * uiScale, y: rect.minY + 2 * uiScale), control: CGPoint(x: rect.midX + 10 * uiScale, y: rect.minY + 4 * uiScale))
+                hlPath2.addLine(to: CGPoint(x: rect.maxX + 4 * uiScale, y: rect.maxY + 2 * uiScale))
+                hlPath2.addQuadCurve(to: CGPoint(x: rect.minX + 2 * uiScale, y: rect.maxY - 1 * uiScale), control: CGPoint(x: rect.midX, y: rect.maxY - 3 * uiScale))
+                hlPath2.closeSubpath()
+                context.addPath(hlPath2)
+                context.setFillColor(fgColor.copy(alpha: 0.18) ?? fgColor)
                 context.fillPath()
             }
         }
@@ -597,14 +612,19 @@ public final class PDFEngine: @unchecked Sendable {
         let centerX = item.xRatio * pageSize.width
         let centerY = item.yRatio * pageSize.height
         let rect = CGRect(
-            x: centerX - boxWidth / 2.0,
-            y: centerY - boxHeight / 2.0,
+            x: -boxWidth / 2.0,
+            y: -boxHeight / 2.0,
             width: boxWidth,
             height: boxHeight
         )
 
         let path = CGPath(roundedRect: rect, cornerWidth: 8 * uiScale, cornerHeight: 8 * uiScale, transform: nil)
         context.saveGState()
+        context.translateBy(x: centerX, y: centerY)
+        let angleRad = CGFloat(item.resolvedRotation) * .pi / 180.0
+        if abs(angleRad) > 0.0001 {
+            context.rotate(by: angleRad)
+        }
         context.addPath(path)
         context.setFillColor(bgColor)
         context.fillPath()

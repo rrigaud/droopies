@@ -170,6 +170,7 @@ public struct Step1CorrectionStudioView: View {
     @State private var isStampEditorPresented: Bool = false
     @State private var editingStamp: StampDefinition? = nil
     @State private var isStickerImporterPresented: Bool = false
+    @State private var draggingFavoriteStampId: String? = nil
 
     // Définitions des palettes et options d'outils
     private let studioColors: [StudioColorOption] = [
@@ -243,9 +244,12 @@ public struct Step1CorrectionStudioView: View {
 
     private var allTextStamps: [StampDefinition] {
         let favSet = Set(appState.customStampsConfig.favoriteIds)
-        let builtIns = defaultTextStamps.map { stamp -> StampDefinition in
+        let customIds = Set(appState.customStampsConfig.customStamps.map(\.id))
+        let hiddenIds = Set(appState.customStampsConfig.hiddenBuiltInIds)
+        let builtIns = defaultTextStamps.compactMap { stamp -> StampDefinition? in
+            guard !customIds.contains(stamp.id), !hiddenIds.contains(stamp.id) else { return nil }
             var copy = stamp
-            copy.isFavorite = appState.customStampsConfig.favoriteIds.isEmpty
+            copy.isFavorite = (appState.customStampsConfig.favoriteIds.isEmpty && appState.customStampsConfig.customStamps.isEmpty && hiddenIds.isEmpty)
                 ? (stamp.isFavorite == true)
                 : favSet.contains(stamp.id)
             return copy
@@ -254,7 +258,14 @@ public struct Step1CorrectionStudioView: View {
     }
 
     private var favoriteTextStamps: [StampDefinition] {
-        allTextStamps.filter { $0.isFavorite == true }
+        let order = appState.customStampsConfig.favoriteIds
+        return allTextStamps
+            .filter { $0.isFavorite == true }
+            .sorted { lhs, rhs in
+                let i1 = order.firstIndex(of: lhs.id) ?? Int.max
+                let i2 = order.firstIndex(of: rhs.id) ?? Int.max
+                return i1 < i2
+            }
     }
 
     private var otherTextStamps: [StampDefinition] {
@@ -291,6 +302,9 @@ public struct Step1CorrectionStudioView: View {
 
     private func toggleFavoriteStamp(_ stamp: StampDefinition) {
         var config = appState.customStampsConfig
+        if config.favoriteIds.isEmpty {
+            config.favoriteIds = favoriteTextStamps.map(\.id)
+        }
         let currentlyFav = (stamp.isFavorite == true)
         if let idx = config.customStamps.firstIndex(where: { $0.id == stamp.id }) {
             config.customStamps[idx].isFavorite = !currentlyFav
@@ -304,10 +318,30 @@ public struct Step1CorrectionStudioView: View {
         Task { await appState.storageManager.saveCustomStampsConfig(config) }
     }
 
+    private func reorderFavoriteStamps(fromId: String, toId: String) {
+        guard fromId != toId else { return }
+        var config = appState.customStampsConfig
+        var order = config.favoriteIds
+        for fav in favoriteTextStamps where !order.contains(fav.id) {
+            order.append(fav.id)
+        }
+        guard let fromIndex = order.firstIndex(of: fromId),
+              let toIndex = order.firstIndex(of: toId) else { return }
+        withAnimation(.snappy(duration: 0.2)) {
+            order.move(fromOffsets: IndexSet(integer: fromIndex), toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex)
+            config.favoriteIds = order
+            appState.customStampsConfig = config
+        }
+        Task { await appState.storageManager.saveCustomStampsConfig(config) }
+    }
+
     private func deleteCustomStamp(_ stamp: StampDefinition) {
         var config = appState.customStampsConfig
         config.customStamps.removeAll { $0.id == stamp.id }
         config.favoriteIds.removeAll { $0 == stamp.id }
+        if defaultTextStamps.contains(where: { $0.id == stamp.id }) && !config.hiddenBuiltInIds.contains(stamp.id) {
+            config.hiddenBuiltInIds.append(stamp.id)
+        }
         appState.customStampsConfig = config
         Task { await appState.storageManager.saveCustomStampsConfig(config) }
     }
@@ -1838,13 +1872,13 @@ public struct Step1CorrectionStudioView: View {
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(.secondary)
 
-                    stampGrid(for: favoriteTextStamps)
+                    stampGrid(for: favoriteTextStamps, allowReorder: true)
 
                     Divider()
                 }
 
                 if !otherTextStamps.isEmpty {
-                    stampGrid(for: otherTextStamps)
+                    stampGrid(for: otherTextStamps, allowReorder: false)
                 }
 
                 Button {
@@ -1923,51 +1957,72 @@ public struct Step1CorrectionStudioView: View {
     }
 
     @ViewBuilder
-    private func stampGrid(for stamps: [StampDefinition]) -> some View {
+    private func stampGrid(for stamps: [StampDefinition], allowReorder: Bool) -> some View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
             ForEach(stamps) { stamp in
-                Button {
-                    addStamp(stamp)
-                    isStampPopoverPresented = false
-                } label: {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.white)
-                            .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
-                        StampRenderedView(stamp: stamp, scale: 0.72)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 6)
-                    }
-                    .frame(minHeight: 48)
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button {
-                        toggleFavoriteStamp(stamp)
-                    } label: {
-                        Label(
-                            stamp.isFavorite == true ? "Retirer des favoris" : "Ajouter aux favoris",
-                            systemImage: stamp.isFavorite == true ? "star.slash" : "star.fill"
-                        )
-                    }
-
-                    if stamp.isCustom == true {
-                        Button {
-                            isStampPopoverPresented = false
-                            editingStamp = stamp
-                            isStampEditorPresented = true
-                        } label: {
-                            Label("Modifier", systemImage: "pencil")
-                        }
-
-                        Button(role: .destructive) {
-                            deleteCustomStamp(stamp)
-                        } label: {
-                            Label("Supprimer", systemImage: "trash")
-                        }
-                    }
-                }
+                stampTile(for: stamp, allowReorder: allowReorder)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func stampTile(for stamp: StampDefinition, allowReorder: Bool) -> some View {
+        let baseTile = Button {
+            addStamp(stamp)
+            isStampPopoverPresented = false
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.white)
+                    .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+                StampRenderedView(stamp: stamp, scale: 0.72)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 6)
+            }
+            .frame(minHeight: 48)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                toggleFavoriteStamp(stamp)
+            } label: {
+                Label(
+                    stamp.isFavorite == true ? "Retirer des favoris" : "Ajouter aux favoris",
+                    systemImage: stamp.isFavorite == true ? "star.slash" : "star.fill"
+                )
+            }
+
+            Button {
+                isStampPopoverPresented = false
+                editingStamp = stamp
+                isStampEditorPresented = true
+            } label: {
+                Label("Modifier", systemImage: "pencil")
+            }
+
+            Button(role: .destructive) {
+                deleteCustomStamp(stamp)
+            } label: {
+                Label("Supprimer", systemImage: "trash")
+            }
+        }
+
+        if allowReorder {
+            baseTile
+                .onDrag {
+                    draggingFavoriteStampId = stamp.id
+                    return NSItemProvider(object: stamp.id as NSString)
+                }
+                .onDrop(
+                    of: [.text],
+                    delegate: StampFavoriteDropDelegate(
+                        targetId: stamp.id,
+                        draggingId: $draggingFavoriteStampId,
+                        onReorder: reorderFavoriteStamps
+                    )
+                )
+        } else {
+            baseTile
         }
     }
 
@@ -4298,6 +4353,7 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
         var isProgrammaticZoomUpdate: Bool = false
         var isZoomingFromUser: Bool = false
         var selectedStampId: UUID? = nil
+        var selectedTextId: UUID? = nil
         weak var swipeLeft: UISwipeGestureRecognizer?
         weak var swipeRight: UISwipeGestureRecognizer?
         weak var activeTransitionSnapshot: UIView?
@@ -4369,8 +4425,9 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
         }
 
         public func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
-            if selectedStampId != nil {
+            if selectedStampId != nil || selectedTextId != nil {
                 selectedStampId = nil
+                selectedTextId = nil
                 syncStampsAndTexts(stamps: parent.stamps, texts: parent.texts)
             }
             parent.onPencilDrawingActiveChanged?(true)
@@ -4453,8 +4510,9 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
                     containerBounds: container.bounds,
                     onSelect: { [weak self] in
                         guard let self else { return }
-                        if self.selectedStampId != item.id {
+                        if self.selectedStampId != item.id || self.selectedTextId != nil {
                             self.selectedStampId = item.id
+                            self.selectedTextId = nil
                             self.syncStampsAndTexts(stamps: self.parent.stamps, texts: self.parent.texts)
                         }
                     },
@@ -4488,18 +4546,46 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
 
             // Dessin des textes
             for item in texts {
-                let textBadge = TextBadgeUIKitView(item: item, containerBounds: container.bounds) { [weak self] newX, newY in
-                    var updated = item
-                    let oldX = CGFloat(item.xRatio)
-                    let oldY = CGFloat(item.yRatio)
-                    updated.xRatio = Double(newX)
-                    updated.yRatio = Double(newY)
-                    self?.parent.onUpdateText(updated, oldX, oldY)
-                } onDelete: { [weak self] in
-                    self?.parent.onDeleteText(item.id)
-                } onTap: { [weak self] in
-                    self?.parent.onTapText(item)
-                }
+                let isTextSelected = (selectedTextId == item.id)
+                let textBadge = TextBadgeUIKitView(
+                    item: item,
+                    isSelected: isTextSelected,
+                    containerBounds: container.bounds,
+                    onSelect: { [weak self] in
+                        guard let self else { return }
+                        if self.selectedTextId == item.id {
+                            self.parent.onTapText(item)
+                        } else {
+                            self.selectedTextId = item.id
+                            self.selectedStampId = nil
+                            self.syncStampsAndTexts(stamps: self.parent.stamps, texts: self.parent.texts)
+                        }
+                    },
+                    onMoved: { [weak self] newX, newY in
+                        var updated = item
+                        let oldX = CGFloat(item.xRatio)
+                        let oldY = CGFloat(item.yRatio)
+                        updated.xRatio = Double(newX)
+                        updated.yRatio = Double(newY)
+                        self?.parent.onUpdateText(updated, oldX, oldY)
+                    },
+                    onResized: { [weak self] newFontSize in
+                        var updated = item
+                        updated.fontSize = newFontSize
+                        self?.parent.onUpdateText(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
+                    },
+                    onRotated: { [weak self] newRotation in
+                        var updated = item
+                        updated.rotationDegrees = newRotation
+                        self?.parent.onUpdateText(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
+                    },
+                    onDelete: { [weak self] in
+                        if self?.selectedTextId == item.id {
+                            self?.selectedTextId = nil
+                        }
+                        self?.parent.onDeleteText(item.id)
+                    }
+                )
                 overlay.addSubview(textBadge)
             }
         }
@@ -4727,32 +4813,43 @@ private final class StampBadgeUIKitView: UIView {
 // Badge UIKit pour une Annotation Texte draggable
 private final class TextBadgeUIKitView: UIView {
     let item: PlacedTextItem
+    let onSelect: () -> Void
     let onMoved: (CGFloat, CGFloat) -> Void
+    let onResized: (Double) -> Void
+    let onRotated: (Double) -> Void
     let onDelete: () -> Void
-    let onTap: () -> Void
+    private var baseSize: CGSize = .zero
+    private var rotationStartAngle: Double = 0
 
-    init(item: PlacedTextItem, containerBounds: CGRect, onMoved: @escaping (CGFloat, CGFloat) -> Void, onDelete: @escaping () -> Void, onTap: @escaping () -> Void) {
+    init(
+        item: PlacedTextItem,
+        isSelected: Bool,
+        containerBounds: CGRect,
+        onSelect: @escaping () -> Void,
+        onMoved: @escaping (CGFloat, CGFloat) -> Void,
+        onResized: @escaping (Double) -> Void,
+        onRotated: @escaping (Double) -> Void,
+        onDelete: @escaping () -> Void
+    ) {
         self.item = item
+        self.onSelect = onSelect
         self.onMoved = onMoved
+        self.onResized = onResized
+        self.onRotated = onRotated
         self.onDelete = onDelete
-        self.onTap = onTap
         super.init(frame: .zero)
 
-        backgroundColor = UIColor.systemBackground.withAlphaComponent(0.85)
-        layer.cornerRadius = 8
-        layer.borderWidth = 1
-        layer.borderColor = UIColor(hexString: item.colorHex).withAlphaComponent(0.45).cgColor
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.12
-        layer.shadowRadius = 4
-        layer.shadowOffset = CGSize(width: 0, height: 2)
+        backgroundColor = .clear
 
-        let hStack = UIStackView()
-        hStack.axis = .horizontal
-        hStack.spacing = 6
-        hStack.alignment = .center
-        hStack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(hStack)
+        let pillView = UIView()
+        pillView.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.88)
+        pillView.layer.cornerRadius = 8
+        pillView.layer.borderWidth = 1
+        pillView.layer.borderColor = UIColor(hexString: item.colorHex).withAlphaComponent(0.45).cgColor
+        pillView.layer.shadowColor = UIColor.black.cgColor
+        pillView.layer.shadowOpacity = 0.10
+        pillView.layer.shadowRadius = 4
+        pillView.layer.shadowOffset = CGSize(width: 0, height: 2)
 
         let label = UILabel()
         label.text = item.text
@@ -4764,31 +4861,99 @@ private final class TextBadgeUIKitView: UIView {
         } else {
             label.font = UIFont.systemFont(ofSize: CGFloat(item.fontSize), weight: .semibold)
         }
-        hStack.addArrangedSubview(label)
-
-        let deleteBtn = UIButton(type: .system)
-        deleteBtn.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
-        deleteBtn.tintColor = UIColor.secondaryLabel
-        deleteBtn.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)
-        deleteBtn.translatesAutoresizingMaskIntoConstraints = false
-        deleteBtn.widthAnchor.constraint(equalToConstant: 16).isActive = true
-        deleteBtn.heightAnchor.constraint(equalToConstant: 16).isActive = true
-        hStack.addArrangedSubview(deleteBtn)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        pillView.addSubview(label)
 
         NSLayoutConstraint.activate([
-            hStack.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            hStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
-            hStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            hStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6)
+            label.topAnchor.constraint(equalTo: pillView.topAnchor, constant: 5),
+            label.bottomAnchor.constraint(equalTo: pillView.bottomAnchor, constant: -5),
+            label.leadingAnchor.constraint(equalTo: pillView.leadingAnchor, constant: 9),
+            label.trailingAnchor.constraint(equalTo: pillView.trailingAnchor, constant: -9)
         ])
 
-        let size = systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        frame = CGRect(
-            x: CGFloat(item.xRatio) * containerBounds.width - size.width / 2,
-            y: CGFloat(item.yRatio) * containerBounds.height - size.height / 2,
-            width: size.width,
-            height: size.height
+        let pillSize = pillView.systemLayoutSizeFitting(
+            CGSize(width: 440, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .fittingSizeLevel,
+            verticalFittingPriority: .fittingSizeLevel
         )
+        let pad: CGFloat = 10
+        let fitted = CGSize(width: pillSize.width + pad * 2, height: pillSize.height + pad * 2)
+        self.baseSize = fitted
+        pillView.frame = CGRect(x: pad, y: pad, width: pillSize.width, height: pillSize.height)
+        addSubview(pillView)
+
+        if isSelected {
+            let border = CAShapeLayer()
+            border.strokeColor = UIColor.systemBlue.withAlphaComponent(0.85).cgColor
+            border.fillColor = UIColor.clear.cgColor
+            border.lineWidth = 1.5
+            border.lineDashPattern = [4, 3]
+            border.path = UIBezierPath(roundedRect: CGRect(origin: .zero, size: fitted).insetBy(dx: 3, dy: 3), cornerRadius: 8).cgPath
+            layer.addSublayer(border)
+
+            let handleSize: CGFloat = 14
+            let corners: [CGPoint] = [
+                CGPoint(x: 3, y: 3),
+                CGPoint(x: fitted.width - 3, y: 3),
+                CGPoint(x: 3, y: fitted.height - 3),
+                CGPoint(x: fitted.width - 3, y: fitted.height - 3)
+            ]
+            for (idx, pt) in corners.enumerated() {
+                let handle = UIView(frame: CGRect(
+                    x: pt.x - handleSize / 2,
+                    y: pt.y - handleSize / 2,
+                    width: handleSize,
+                    height: handleSize
+                ))
+                handle.backgroundColor = .white
+                handle.layer.cornerRadius = handleSize / 2
+                handle.layer.borderWidth = 2
+                handle.layer.borderColor = UIColor.systemBlue.cgColor
+                handle.tag = idx
+                let resizePan = UIPanGestureRecognizer(target: self, action: #selector(handleResizePan(_:)))
+                handle.addGestureRecognizer(resizePan)
+                addSubview(handle)
+            }
+
+            let stem = CAShapeLayer()
+            let stemPath = UIBezierPath()
+            stemPath.move(to: CGPoint(x: fitted.width / 2, y: 3))
+            stemPath.addLine(to: CGPoint(x: fitted.width / 2, y: -16))
+            stem.path = stemPath.cgPath
+            stem.strokeColor = UIColor.systemBlue.withAlphaComponent(0.75).cgColor
+            stem.lineWidth = 1.5
+            layer.addSublayer(stem)
+
+            let rotateHandle = UIView(frame: CGRect(x: fitted.width / 2 - 11, y: -32, width: 22, height: 22))
+            rotateHandle.backgroundColor = .white
+            rotateHandle.layer.cornerRadius = 11
+            rotateHandle.layer.borderWidth = 1.8
+            rotateHandle.layer.borderColor = UIColor.systemBlue.cgColor
+            let rotIcon = UIImageView(image: UIImage(systemName: "rotate.right"))
+            rotIcon.tintColor = .systemBlue
+            rotIcon.contentMode = .scaleAspectFit
+            rotIcon.frame = CGRect(x: 4, y: 4, width: 14, height: 14)
+            rotateHandle.addSubview(rotIcon)
+            let rotPan = UIPanGestureRecognizer(target: self, action: #selector(handleRotatePan(_:)))
+            rotateHandle.addGestureRecognizer(rotPan)
+            addSubview(rotateHandle)
+
+            let deleteBtn = UIButton(type: .system)
+            deleteBtn.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+            deleteBtn.tintColor = UIColor.systemRed
+            deleteBtn.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.95)
+            deleteBtn.layer.cornerRadius = 10
+            deleteBtn.frame = CGRect(x: fitted.width + 2, y: -10, width: 20, height: 20)
+            deleteBtn.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)
+            addSubview(deleteBtn)
+        }
+
+        bounds = CGRect(origin: .zero, size: fitted)
+        center = CGPoint(
+            x: CGFloat(item.xRatio) * containerBounds.width,
+            y: CGFloat(item.yRatio) * containerBounds.height
+        )
+        transform = CGAffineTransform(rotationAngle: CGFloat(item.resolvedRotation * .pi / 180.0))
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         addGestureRecognizer(pan)
@@ -4799,12 +4964,64 @@ private final class TextBadgeUIKitView: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        return bounds.insetBy(dx: -26, dy: -38).contains(point)
+    }
+
     @objc func deleteTapped() {
         onDelete()
     }
 
     @objc func handleTap() {
-        onTap()
+        onSelect()
+    }
+
+    @objc func handleResizePan(_ gesture: UIPanGestureRecognizer) {
+        guard let superview else { return }
+        let loc = gesture.location(in: superview)
+        let centerPt = self.center
+        let baseDiag = max(24, hypot(baseSize.width / 2, baseSize.height / 2))
+        let currentDiag = max(12, hypot(loc.x - centerPt.x, loc.y - centerPt.y))
+        let ratio = currentDiag / baseDiag
+        let projectedFontSize = max(9.0, min(64.0, item.fontSize * Double(ratio)))
+        let clampedRatio = CGFloat(projectedFontSize / max(1.0, item.fontSize))
+        let baseRotationTransform = CGAffineTransform(rotationAngle: CGFloat(item.resolvedRotation * .pi / 180.0))
+
+        switch gesture.state {
+        case .began, .changed:
+            transform = baseRotationTransform.scaledBy(x: clampedRatio, y: clampedRatio)
+        case .ended:
+            transform = baseRotationTransform
+            onResized(projectedFontSize)
+        case .cancelled, .failed:
+            transform = baseRotationTransform
+        default:
+            break
+        }
+    }
+
+    @objc func handleRotatePan(_ gesture: UIPanGestureRecognizer) {
+        guard let superview else { return }
+        let loc = gesture.location(in: superview)
+        let centerPt = self.center
+        let pointerDeg = atan2(Double(loc.y - centerPt.y), Double(loc.x - centerPt.x)) * 180.0 / .pi + 90.0
+
+        switch gesture.state {
+        case .began:
+            rotationStartAngle = pointerDeg - item.resolvedRotation
+        case .changed:
+            let currentDeg = pointerDeg - rotationStartAngle
+            transform = CGAffineTransform(rotationAngle: CGFloat(currentDeg * .pi / 180.0))
+        case .ended:
+            let rawDeg = pointerDeg - rotationStartAngle
+            let normalized = ((rawDeg + 180).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) - 180
+            transform = CGAffineTransform(rotationAngle: CGFloat(normalized * .pi / 180.0))
+            onRotated(normalized)
+        case .cancelled, .failed:
+            transform = CGAffineTransform(rotationAngle: CGFloat(item.resolvedRotation * .pi / 180.0))
+        default:
+            break
+        }
     }
 
     @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
@@ -5015,7 +5232,12 @@ public struct InteractivePDFCanvasView: View {
     @State private var stampLiveRotations: [UUID: Double] = [:]
     @State private var stampDragBaseRotations: [UUID: Double] = [:]
     @State private var selectedStampId: UUID? = nil
+    @State private var selectedTextId: UUID? = nil
     @State private var textDragOffsets: [UUID: CGSize] = [:]
+    @State private var textLiveFontSizes: [UUID: Double] = [:]
+    @State private var textDragBaseFontSizes: [UUID: Double] = [:]
+    @State private var textLiveRotations: [UUID: Double] = [:]
+    @State private var textDragBaseRotations: [UUID: Double] = [:]
     @State private var pinchBaseZoom: CGFloat? = nil
 
     public init(
@@ -5125,6 +5347,7 @@ public struct InteractivePDFCanvasView: View {
                                     .contentShape(Rectangle())
                                     .onTapGesture {
                                         selectedStampId = nil
+                                        selectedTextId = nil
                                     }
 
                                 ForEach(stamps) { item in
@@ -5314,11 +5537,13 @@ public struct InteractivePDFCanvasView: View {
             y: stampCenter.y
         )
         .onTapGesture {
+            selectedTextId = nil
             selectedStampId = isSelected ? nil : item.id
         }
         .gesture(
             DragGesture(coordinateSpace: .named("macStampCanvas"))
                 .onChanged { value in
+                    selectedTextId = nil
                     selectedStampId = item.id
                     stampDragOffsets[item.id] = value.translation
                 }
@@ -5348,35 +5573,150 @@ public struct InteractivePDFCanvasView: View {
     private func macTextOverlay(item: PlacedTextItem, canvasSize: CGSize) -> some View {
         let color = macHexColor(item.colorHex)
         let dragOffset = textDragOffsets[item.id] ?? .zero
+        let effectiveFontSize = textLiveFontSizes[item.id] ?? item.fontSize
+        let effectiveRotation = textLiveRotations[item.id] ?? item.resolvedRotation
+        let isSelected = (selectedTextId == item.id)
         let resolvedFont = item.resolvedFontName
         let textFont: Font = (resolvedFont == "system")
-            ? .system(size: CGFloat(item.fontSize), weight: .semibold)
-            : .custom(resolvedFont, size: CGFloat(item.fontSize))
+            ? .system(size: CGFloat(effectiveFontSize), weight: .semibold)
+            : .custom(resolvedFont, size: CGFloat(effectiveFontSize))
+        let textCenter = CGPoint(
+            x: CGFloat(item.xRatio) * canvasSize.width + dragOffset.width,
+            y: CGFloat(item.yRatio) * canvasSize.height + dragOffset.height
+        )
 
         Text(item.text)
             .font(textFont)
             .foregroundColor(color)
             .multilineTextAlignment(.leading)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 9)
             .padding(.vertical, 5)
             .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(Color.white.opacity(0.88))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .stroke(color.opacity(0.35), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(color.opacity(0.45), lineWidth: 1)
             )
+            .padding(8)
+            .overlay {
+                if isSelected {
+                    GeometryReader { boxGeo in
+                        let w = boxGeo.size.width
+                        let h = boxGeo.size.height
+                        let corners: [(id: Int, x: CGFloat, y: CGFloat)] = [
+                            (0, 0, 0),
+                            (1, w, 0),
+                            (2, 0, h),
+                            (3, w, h)
+                        ]
+
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .stroke(Color.blue.opacity(0.85), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+
+                            Path { p in
+                                p.move(to: CGPoint(x: w / 2, y: 0))
+                                p.addLine(to: CGPoint(x: w / 2, y: -18))
+                            }
+                            .stroke(Color.blue.opacity(0.75), lineWidth: 1.5)
+
+                            Circle()
+                                .fill(Color.white)
+                                .frame(width: 20, height: 20)
+                                .overlay(
+                                    Image(systemName: "rotate.right")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundColor(.blue)
+                                )
+                                .overlay(Circle().stroke(Color.blue, lineWidth: 1.6))
+                                .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                                .position(x: w / 2, y: -24)
+                                .gesture(
+                                    DragGesture(minimumDistance: 1, coordinateSpace: .named("macStampCanvas"))
+                                        .onChanged { value in
+                                            if textDragBaseRotations[item.id] == nil {
+                                                textDragBaseRotations[item.id] = item.resolvedRotation
+                                            }
+                                            let dx = value.location.x - textCenter.x
+                                            let dy = value.location.y - textCenter.y
+                                            let angleDeg = atan2(Double(dy), Double(dx)) * 180.0 / .pi + 90.0
+                                            textLiveRotations[item.id] = angleDeg
+                                        }
+                                        .onEnded { _ in
+                                            let finalRot = textLiveRotations[item.id] ?? item.resolvedRotation
+                                            textDragBaseRotations.removeValue(forKey: item.id)
+                                            textLiveRotations.removeValue(forKey: item.id)
+                                            var updated = item
+                                            updated.rotationDegrees = finalRot
+                                            onUpdateText(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
+                                        }
+                                )
+
+                            ForEach(corners, id: \.id) { corner in
+                                Circle()
+                                    .fill(Color.white)
+                                    .frame(width: 12, height: 12)
+                                    .overlay(Circle().stroke(Color.blue, lineWidth: 1.8))
+                                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                                    .position(x: corner.x, y: corner.y)
+                                    .gesture(
+                                        DragGesture(minimumDistance: 1, coordinateSpace: .named("macStampCanvas"))
+                                            .onChanged { value in
+                                                let baseFontSize = textDragBaseFontSizes[item.id] ?? item.fontSize
+                                                if textDragBaseFontSizes[item.id] == nil {
+                                                    textDragBaseFontSizes[item.id] = baseFontSize
+                                                }
+                                                let startDist = max(12.0, hypot(value.startLocation.x - textCenter.x, value.startLocation.y - textCenter.y))
+                                                let currDist = max(12.0, hypot(value.location.x - textCenter.x, value.location.y - textCenter.y))
+                                                let nextFontSize = max(9.0, min(64.0, baseFontSize * Double(currDist / startDist)))
+                                                textLiveFontSizes[item.id] = nextFontSize
+                                            }
+                                            .onEnded { _ in
+                                                let finalFontSize = textLiveFontSizes[item.id] ?? item.fontSize
+                                                textDragBaseFontSizes.removeValue(forKey: item.id)
+                                                textLiveFontSizes.removeValue(forKey: item.id)
+                                                var updated = item
+                                                updated.fontSize = finalFontSize
+                                                onUpdateText(updated, CGFloat(item.xRatio), CGFloat(item.yRatio))
+                                            }
+                                    )
+                            }
+
+                            Button {
+                                selectedTextId = nil
+                                onDeleteText(item.id)
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(.white, Color.red)
+                                    .shadow(color: .black.opacity(0.2), radius: 2)
+                            }
+                            .buttonStyle(.plain)
+                            .position(x: w + 10, y: -10)
+                        }
+                    }
+                }
+            }
+            .rotationEffect(.degrees(effectiveRotation))
             .position(
-                x: CGFloat(item.xRatio) * canvasSize.width + dragOffset.width,
-                y: CGFloat(item.yRatio) * canvasSize.height + dragOffset.height
+                x: textCenter.x,
+                y: textCenter.y
             )
             .onTapGesture {
-                onTapText(item)
+                selectedStampId = nil
+                if isSelected {
+                    onTapText(item)
+                } else {
+                    selectedTextId = item.id
+                }
             }
             .gesture(
-                DragGesture()
+                DragGesture(coordinateSpace: .named("macStampCanvas"))
                     .onChanged { value in
+                        selectedStampId = nil
+                        selectedTextId = item.id
                         textDragOffsets[item.id] = value.translation
                     }
                     .onEnded { value in
@@ -5396,6 +5736,7 @@ public struct InteractivePDFCanvasView: View {
                     Label("Modifier", systemImage: "pencil")
                 }
                 Button(role: .destructive) {
+                    selectedTextId = nil
                     onDeleteText(item.id)
                 } label: {
                     Label("Supprimer le texte", systemImage: "trash")
@@ -5626,5 +5967,25 @@ private struct PDFExpertStampIcon: View {
         }
         .frame(width: 24, height: 24)
         .accessibilityLabel("Tampon")
+    }
+}
+
+private struct StampFavoriteDropDelegate: DropDelegate {
+    let targetId: String
+    @Binding var draggingId: String?
+    let onReorder: (String, String) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let sourceId = draggingId, sourceId != targetId else { return }
+        onReorder(sourceId, targetId)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingId = nil
+        return true
     }
 }
