@@ -163,7 +163,7 @@ public struct PortalSettingsView: View {
                 }.count
                 if !appState.students.isEmpty && missingCount > 0 {
                     useStudentLogin = false
-                    errorMessage = "Impossible d'activer l'identifiant : \(missingCount) élève(s) n'ont pas d'identifiant renseigné dans la base élèves."
+                    errorMessage = String(format: appState.t(.portalMissingLoginsActivateFmt), missingCount)
                     showErrorAlert = true
                     return
                 }
@@ -180,10 +180,10 @@ public struct PortalSettingsView: View {
                 generatePortalAction()
             }
         }
-        .alert("Erreur", isPresented: $showErrorAlert) {
-            Button("OK", role: .cancel) {}
+        .alert(appState.t(.errorTitle), isPresented: $showErrorAlert) {
+            Button(appState.t(.okButton), role: .cancel) {}
         } message: {
-            Text(errorMessage ?? "Une erreur est survenue.")
+            Text(errorMessage ?? appState.t(.genericErrorOccurred))
         }
     }
 
@@ -191,11 +191,11 @@ public struct PortalSettingsView: View {
 
     private var portalPageHeader: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Portail de connexion des élèves")
+            Text(appState.t(.portalHeaderTitle))
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundColor(.primary)
 
-            Text("Génération, personnalisation et hébergement du portail autonome chiffré")
+            Text(appState.t(.portalHeaderSubtitle))
                 .font(.system(size: 13.5))
                 .foregroundColor(.secondary)
         }
@@ -218,7 +218,7 @@ public struct PortalSettingsView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    Text("Portail Web Élèves Autonome & Chiffré")
+                    Text(appState.t(.portalBannerTitle))
                         .font(.system(size: 15, weight: .bold))
                         .foregroundColor(.primary)
 
@@ -235,7 +235,7 @@ public struct PortalSettingsView: View {
                     .clipShape(Capsule())
                 }
 
-                Text("Droopies génère un portail de connexion à destination des élèves. Cette page Web ne nécessite aucun serveur, il suffit de déposer le dossier généré (**Portail-Web**) sur un hébergeur en ligne (de nombreux hébergeurs gratuits existent comme Netlify par exemple). Toutes les données contenues dans ce portail sont sécurisées et chiffrées de bout en bout en AES-256 (dérivation de clé PBKDF2 à 10 000 itérations), garantissant une confidentialité totale.")
+                Text(appState.t(.portalBannerBody))
                     .font(.system(size: 12.5))
                     .foregroundColor(.secondary)
                     .lineSpacing(3)
@@ -254,7 +254,7 @@ public struct PortalSettingsView: View {
 
     private var portalHeaderSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("URL & SYNCHRONISATION DU PORTAIL")
+            Text(appState.t(.portalUrlSyncHeader))
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(.secondary)
                 .tracking(0.5)
@@ -292,13 +292,13 @@ public struct PortalSettingsView: View {
             switch dataSyncStatus {
             case .checking:
                 ProgressView().controlSize(.small)
-                Text("Vérification de la synchronisation avec l'hébergeur...")
+                Text(appState.t(.portalCheckingSync))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
 
             case .generating:
                 ProgressView().controlSize(.small)
-                Text("Génération du portail chiffré AES-256 en cours...")
+                Text(appState.t(.portalGeneratingAes))
                     .font(.system(size: 12, weight: .bold))
                     .foregroundColor(currentTheme.accentColor)
 
@@ -306,7 +306,7 @@ public struct PortalSettingsView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundColor(.green)
                     .font(.system(size: 13, weight: .bold))
-                Text("Portail en ligne à jour et synchronisé (Dernière publication : \(dateStr))")
+                Text(String(format: appState.t(.portalOnlineSyncedFmt), dateStr))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.green)
 
@@ -314,7 +314,7 @@ public struct PortalSettingsView: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundColor(.orange)
                     .font(.system(size: 13, weight: .bold))
-                Text("Portail généré à jour localement : déposez le dossier Portail-Web sur votre hébergeur pour le mettre en ligne")
+                Text(appState.t(.portalLocalUpToDate))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.orange)
 
@@ -322,7 +322,7 @@ public struct PortalSettingsView: View {
                 Image(systemName: "bolt.badge.clock.fill")
                     .foregroundColor(.orange)
                     .font(.system(size: 13, weight: .bold))
-                Text("Mise à jour nécessaire : cliquez sur « Générer le portail » dans la barre supérieure pour actualiser les données chiffrées")
+                Text(appState.t(.portalNeedsUpdate))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.orange)
 
@@ -330,7 +330,7 @@ public struct PortalSettingsView: View {
                 Image(systemName: "person.slash")
                     .foregroundColor(.secondary)
                     .font(.system(size: 13))
-                Text("Aucun élève à exporter. Ajoutez des élèves avant de générer le portail.")
+                Text(appState.t(.portalNoStudentsToExport))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
             }
@@ -345,7 +345,7 @@ public struct PortalSettingsView: View {
             Image(systemName: "globe")
                 .foregroundColor(.secondary)
 
-            TextField("URL du portail (ex: https://mon-etablissement.fr/droopies)", text: $portalUrl)
+            TextField(appState.t(.portalUrlPlaceholder), text: $portalUrl)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
                 #if canImport(UIKit)
@@ -375,7 +375,7 @@ public struct PortalSettingsView: View {
                     .foregroundColor(.secondary)
             }
             .buttonStyle(.plain)
-            .help("Enregistrer l'URL et actualiser la vérification")
+            .help(appState.t(.portalSaveUrlCheckHelp))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -396,7 +396,7 @@ public struct PortalSettingsView: View {
             HStack(spacing: 6) {
                 Image(systemName: "bolt.slash.fill")
                     .font(.system(size: 13, weight: .bold))
-                Text("Hors-ligne")
+                Text(appState.t(.statusOffline))
                     .font(.system(size: 13, weight: .bold))
             }
             .padding(.horizontal, 14)
@@ -410,7 +410,7 @@ public struct PortalSettingsView: View {
                 HStack(spacing: 7) {
                     ProgressView()
                         .controlSize(.small)
-                    Text("Accès au portail...")
+                    Text(appState.t(.portalCheckingAccess))
                         .font(.system(size: 13, weight: .semibold))
                 }
                 .padding(.horizontal, 14)
@@ -423,7 +423,7 @@ public struct PortalSettingsView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 13, weight: .bold))
-                    Text("Portail en ligne")
+                    Text(appState.t(.portalOnlineBadge))
                         .font(.system(size: 13, weight: .bold))
                 }
                 .padding(.horizontal, 14)
@@ -436,7 +436,7 @@ public struct PortalSettingsView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13, weight: .bold))
-                    Text("Portail non accessible")
+                    Text(appState.t(.portalNotAccessibleBadge))
                         .font(.system(size: 13, weight: .semibold))
                 }
                 .padding(.horizontal, 14)
@@ -449,7 +449,7 @@ public struct PortalSettingsView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "globe")
                         .font(.system(size: 13))
-                    Text("URL non renseignée")
+                    Text(appState.t(.portalNoUrlBadge))
                         .font(.system(size: 13, weight: .medium))
                 }
                 .padding(.horizontal, 14)
@@ -470,7 +470,7 @@ public struct PortalSettingsView: View {
                 .progressViewStyle(.linear)
                 .frame(maxWidth: 160)
 
-            Text(generationStatusText.isEmpty ? "Génération du portail en cours..." : generationStatusText)
+            Text(generationStatusText.isEmpty ? appState.t(.portalGeneratingProgress) : generationStatusText)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(.primary)
 
@@ -495,14 +495,14 @@ public struct PortalSettingsView: View {
     private var customizationBlockSection: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 10) {
-                Text("Personnalisation du Portail")
+                Text(appState.t(.portalCustomizationTitle))
                     .font(.headline)
 
                 if !appState.isOnline {
                     HStack(spacing: 5) {
                         Image(systemName: "bolt.slash.fill")
                             .font(.system(size: 11, weight: .bold))
-                        Text("Lecture seule (Hors-ligne)")
+                        Text(appState.t(.portalReadOnlyOffline))
                             .font(.system(size: 11, weight: .bold))
                     }
                     .padding(.horizontal, 8)
@@ -515,7 +515,7 @@ public struct PortalSettingsView: View {
 
             // A. Thème visuel du portail (SelectButton compact natif Liquid Glass)
             VStack(alignment: .leading, spacing: 8) {
-                Text("Thème visuel du portail")
+                Text(appState.t(.portalVisualTheme))
                     .font(.caption.bold())
                     .foregroundColor(.secondary)
 
@@ -560,7 +560,7 @@ public struct PortalSettingsView: View {
 
             // B. Icône du portail (SelectButton : Chouette par défaut vs Personnalisée)
             VStack(alignment: .leading, spacing: 8) {
-                Text("Icône du portail")
+                Text(appState.t(.portalIconLabel))
                     .font(.caption.bold())
                     .foregroundColor(.secondary)
 
@@ -578,7 +578,7 @@ public struct PortalSettingsView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                             }
 
-                            Text("Icône par défaut")
+                            Text(appState.t(.portalDefaultIcon))
                                 .font(.system(size: 13, weight: isDefault ? .bold : .medium, design: .rounded))
 
                             if isDefault {
@@ -614,7 +614,7 @@ public struct PortalSettingsView: View {
                                     .frame(width: 24, height: 24)
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
 
-                                Text("Icône personnalisée")
+                                Text(appState.t(.portalCustomIcon))
                                     .font(.system(size: 13, weight: isCustom ? .bold : .medium, design: .rounded))
 
                                 if isCustom {
@@ -630,7 +630,7 @@ public struct PortalSettingsView: View {
                                         .foregroundColor(.secondary)
                                 }
                                 .buttonStyle(.plain)
-                                .help("Supprimer l'icône personnalisée")
+                                .help(appState.t(.portalDeleteCustomIconHelp))
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
@@ -656,7 +656,7 @@ public struct PortalSettingsView: View {
                         HStack(spacing: 6) {
                             Image(systemName: customAvatarData == nil ? "plus" : "arrow.triangle.2.circlepath")
                                 .font(.system(size: 12, weight: .bold))
-                            Text(customAvatarData == nil ? "Ajouter une icône personnalisée..." : "Remplacer l'icône...")
+                            Text(customAvatarData == nil ? appState.t(.portalIconAdd) : appState.t(.portalIconReplace))
                                 .font(.system(size: 13, weight: .semibold, design: .rounded))
                         }
                         .padding(.horizontal, 14)
@@ -682,19 +682,19 @@ public struct PortalSettingsView: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Titre du Portail Web")
+                        Text(appState.t(.portalWebTitleLabel))
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
-                        TextField("Portail Élèves", text: $title)
+                        TextField(appState.t(.portalPreviewDefaultTitle), text: $title)
                             .textFieldStyle(.roundedBorder)
                     }
                     .frame(maxWidth: .infinity)
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Sous-titre descriptif / Établissement")
+                        Text(appState.t(.portalSubtitleLabel))
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
-                        TextField("Évaluations & Documents de la classe", text: $subtitle)
+                        TextField(appState.t(.portalPreviewDefaultSubtitle), text: $subtitle)
                             .textFieldStyle(.roundedBorder)
                     }
                     .frame(maxWidth: .infinity)
@@ -703,17 +703,17 @@ public struct PortalSettingsView: View {
                 // Fallback vertical si l'écran est très étroit
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Titre du Portail Web")
+                        Text(appState.t(.portalWebTitleLabel))
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
-                        TextField("Portail Élèves", text: $title)
+                        TextField(appState.t(.portalPreviewDefaultTitle), text: $title)
                             .textFieldStyle(.roundedBorder)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Sous-titre descriptif / Établissement")
+                        Text(appState.t(.portalSubtitleLabel))
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
-                        TextField("Évaluations & Documents de la classe", text: $subtitle)
+                        TextField(appState.t(.portalPreviewDefaultSubtitle), text: $subtitle)
                             .textFieldStyle(.roundedBorder)
                     }
                 }
@@ -721,11 +721,11 @@ public struct PortalSettingsView: View {
 
             // C2. Authentification avec ou sans identifiant élève
             VStack(alignment: .leading, spacing: 4) {
-                Toggle("Utiliser l'identifiant de l'élève (en plus du mot de passe)", isOn: $useStudentLogin)
+                Toggle(appState.t(.portalUseStudentLogin), isOn: $useStudentLogin)
                     .font(.subheadline.weight(.medium))
 
                 if !useStudentLogin {
-                    Text("Connexion simplifiée par mot de passe uniquement (chaque élève doit avoir un mot de passe unique).")
+                    Text(appState.t(.portalPasswordOnlyHint))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -740,7 +740,7 @@ public struct PortalSettingsView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "info.circle.fill")
                             .font(.system(size: 11))
-                        Text("Personnalisation modifiable en ligne uniquement (stockée sur Dropbox)")
+                        Text(appState.t(.portalCustomizationOnlineOnly))
                             .font(.system(size: 11, weight: .medium))
                     }
                     .foregroundColor(.orange)
@@ -750,18 +750,18 @@ public struct PortalSettingsView: View {
                         if isAutoSaving {
                             ProgressView()
                                 .controlSize(.small)
-                            Text("Enregistrement...")
+                            Text(appState.t(.portalSavingDots))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         } else if showSavedBadge {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.caption)
                                 .foregroundColor(.green)
-                            Text("Modifications enregistrées")
+                            Text(appState.t(.portalChangesSaved))
                                 .font(.caption.bold())
                                 .foregroundColor(.green)
                         } else {
-                            Text("Enregistrement automatique en direct")
+                            Text(appState.t(.portalAutoSaveLive))
                                 .font(.system(size: 11))
                                 .foregroundColor(.secondary.opacity(0.65))
                         }
@@ -785,11 +785,11 @@ public struct PortalSettingsView: View {
 
     private var iconSourcePopoverContent: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Choisir une icône")
+            Text(appState.t(.portalChooseIconTitle))
                 .font(.subheadline.bold())
                 .foregroundColor(.primary)
 
-            Text("L'image sera enregistrée dans Configuration/Icone Portail.png et utilisée pour l'en-tête et l'icône PWA du portail web.")
+            Text(appState.t(.portalChooseIconDesc))
                 .font(.caption2)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -809,10 +809,10 @@ public struct PortalSettingsView: View {
                             .frame(width: 24)
 
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("Sur cet appareil")
+                            Text(appState.t(.onThisDevice))
                                 .font(.subheadline.bold())
                                 .foregroundColor(.primary)
-                            Text("Depuis vos photos ou fichiers locaux")
+                            Text(appState.t(.portalFromPhotosOrFiles))
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                         }
@@ -840,10 +840,10 @@ public struct PortalSettingsView: View {
                             .frame(width: 24)
 
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("Sur \(providerType.displayName)")
+                            Text(String(format: appState.t(.onCloudFmt), providerType.displayName))
                                 .font(.subheadline.bold())
                                 .foregroundColor(.primary)
-                            Text("Parcourir votre espace Cloud actif")
+                            Text(appState.t(.portalBrowseActiveCloud))
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                         }
@@ -875,11 +875,11 @@ public struct PortalSettingsView: View {
                     .foregroundColor(currentTheme.accentColor)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Portail Web généré avec succès !")
+                    Text(appState.t(.portalGenSuccessTitle))
                         .font(.headline)
                         .foregroundColor(.primary)
 
-                    Text("\(result.studentCount) élèves chiffrés en AES-256 (PBKDF2 10k itérations)")
+                    Text(String(format: appState.t(.portalGenSuccessCountFmt), result.studentCount))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -900,14 +900,14 @@ public struct PortalSettingsView: View {
                     Image(systemName: "folder.fill")
                         .foregroundColor(currentTheme.accentColor)
                         .font(.caption)
-                    Text("Emplacement :")
+                    Text(appState.t(.portalLocationLabel))
                         .font(.caption.bold())
-                    Text("Dossier Source > Exports > Portail-Web")
+                    Text(appState.t(.portalLocationPath))
                         .font(.caption.monospaced())
                         .foregroundColor(.secondary)
                 }
 
-                Text("Votre portail statique autonome (HTML, CSS, WebCrypto JS, Service Worker) est prêt. Pour le mettre en ligne, transférez simplement ce dossier sur votre hébergement ou glissez-le sur Netlify Drop / Cloudflare Pages.")
+                Text(appState.t(.portalGenSuccessDesc))
                     .font(.caption2)
                     .foregroundColor(.secondary)
                     .lineSpacing(2)
@@ -931,7 +931,7 @@ public struct PortalSettingsView: View {
     private var portalLivePreviewSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("Aperçu du Portail Web pour les élèves", systemImage: "sparkles")
+                Label(appState.t(.portalPreviewHeader), systemImage: "sparkles")
                     .font(.headline)
                     .foregroundColor(.primary)
 
@@ -1037,12 +1037,12 @@ public struct PortalSettingsView: View {
                 // Header de la carte
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("ESPACE RÉSERVÉ")
+                        Text(appState.t(.portalPreviewReservedSpace))
                             .font(.system(size: 10, weight: .heavy))
                             .foregroundColor(currentTheme.accentColor)
                             .tracking(0.5)
 
-                        Text("Connexion à votre dossier")
+                        Text(appState.t(.portalPreviewLoginHeading))
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(.white)
                     }
@@ -1080,14 +1080,14 @@ public struct PortalSettingsView: View {
                             Image(systemName: "person.fill")
                                 .font(.system(size: 11))
                                 .foregroundColor(currentTheme.accentColor)
-                            Text("IDENTIFIANT ÉLÈVE")
+                            Text(appState.t(.portalPreviewIdLabel))
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundColor(Color.white.opacity(0.85))
                                 .tracking(0.5)
                         }
 
                         HStack {
-                            Text("Votre identifiant")
+                            Text(appState.t(.portalPreviewIdPlaceholder))
                                 .font(.system(size: 13))
                                 .foregroundColor(Color.white.opacity(0.35))
                             Spacer()
@@ -1101,7 +1101,7 @@ public struct PortalSettingsView: View {
                                 .stroke(Color.white.opacity(0.16), lineWidth: 1)
                         )
 
-                        Text("Transmis par votre enseignant")
+                        Text(appState.t(.portalPreviewGivenByTeacher))
                             .font(.system(size: 10))
                             .foregroundColor(Color.white.opacity(0.5))
                             .padding(.leading, 2)
@@ -1114,7 +1114,7 @@ public struct PortalSettingsView: View {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 11))
                             .foregroundColor(currentTheme.accentColor)
-                        Text("MOT DE PASSE")
+                        Text(appState.t(.portalPreviewPasswordLabel))
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(Color.white.opacity(0.85))
                             .tracking(0.5)
@@ -1138,7 +1138,7 @@ public struct PortalSettingsView: View {
                             .stroke(Color.white.opacity(0.16), lineWidth: 1)
                     )
 
-                    Text("Cliquez sur l'icône de l'œil pour vérifier votre saisie")
+                    Text(appState.t(.portalPreviewEyeHint))
                         .font(.system(size: 10))
                         .foregroundColor(Color.white.opacity(0.5))
                         .padding(.leading, 2)
@@ -1146,7 +1146,7 @@ public struct PortalSettingsView: View {
 
                 // Bouton Ouvrir mon dossier
                 HStack(spacing: 8) {
-                    Text("OUVRIR MON DOSSIER")
+                    Text(appState.t(.portalPreviewOpenFolder))
                         .font(.system(size: 12, weight: .heavy))
                         .tracking(0.5)
 
@@ -1167,12 +1167,12 @@ public struct PortalSettingsView: View {
                         Circle()
                             .fill(currentTheme.accentColor)
                             .frame(width: 6, height: 6)
-                        Text("Connexion directe & hors-ligne")
+                        Text(appState.t(.portalPreviewDirectOffline))
                             .font(.system(size: 10))
                             .foregroundColor(Color.white.opacity(0.6))
                     }
                     Spacer()
-                    Text("📲 Installer l'application")
+                    Text(appState.t(.portalPreviewInstallApp))
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(currentTheme.accentColor)
                 }
@@ -1289,13 +1289,13 @@ public struct PortalSettingsView: View {
     private func generatePortalAction() {
         let provider = appState.storageManager.activeProvider
         guard provider.isConnected else {
-            errorMessage = "Aucun service cloud connecté. Veuillez vérifier votre connexion."
+            errorMessage = appState.t(.portalNoCloudConnected)
             showErrorAlert = true
             return
         }
 
         guard !appState.students.isEmpty else {
-            errorMessage = "Veuillez d'abord importer ou ajouter des élèves avant de générer le portail."
+            errorMessage = appState.t(.portalImportStudentsFirst)
             showErrorAlert = true
             return
         }
@@ -1305,7 +1305,7 @@ public struct PortalSettingsView: View {
                 $0.login.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }.count
             if missingLogins > 0 {
-                errorMessage = "\(missingLogins) élève(s) n'ont pas d'identifiant renseigné. Complétez les identifiants ou désactivez l'option d'identifiant."
+                errorMessage = String(format: appState.t(.portalMissingLoginsGenerateFmt), missingLogins)
                 showErrorAlert = true
                 return
             }
@@ -1314,7 +1314,7 @@ public struct PortalSettingsView: View {
                 $0.password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }.count
             if emptyPasswords > 0 {
-                errorMessage = "\(emptyPasswords) élève(s) n'ont pas de mot de passe renseigné."
+                errorMessage = String(format: appState.t(.portalEmptyPasswordsFmt), emptyPasswords)
                 showErrorAlert = true
                 return
             }
@@ -1322,7 +1322,7 @@ public struct PortalSettingsView: View {
                 $0.password.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             if Set(normalizedPasswords).count != normalizedPasswords.count {
-                errorMessage = "En mode mot de passe seul, chaque élève doit avoir un mot de passe unique (des doublons ont été détectés)."
+                errorMessage = appState.t(.portalDuplicatePasswordsError)
                 showErrorAlert = true
                 return
             }
@@ -1673,7 +1673,7 @@ public struct PortalSettingsView: View {
             }
 
         case .failure(let error):
-            errorMessage = "Sélection annulée : \(error.localizedDescription)"
+            errorMessage = String(format: appState.t(.portalSelectionCancelledFmt), error.localizedDescription)
             showErrorAlert = true
         }
     }
@@ -1704,7 +1704,7 @@ public struct PortalSettingsView: View {
                 await checkOnlineAndSyncStatus()
             } catch {
                 await MainActor.run {
-                    self.errorMessage = "Erreur d'enregistrement de l'icône : \(error.localizedDescription)"
+                    self.errorMessage = String(format: appState.t(.portalIconSaveErrorFmt), error.localizedDescription)
                     self.showErrorAlert = true
                     self.isUploadingIcon = false
                 }
@@ -1733,7 +1733,7 @@ public struct PortalSettingsView: View {
                 await checkOnlineAndSyncStatus()
             } catch {
                 await MainActor.run {
-                    self.errorMessage = "Erreur lors de la suppression de l'icône : \(error.localizedDescription)"
+                    self.errorMessage = String(format: appState.t(.portalIconDeleteErrorFmt), error.localizedDescription)
                     self.showErrorAlert = true
                     self.isUploadingIcon = false
                 }

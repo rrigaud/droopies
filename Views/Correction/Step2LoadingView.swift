@@ -94,7 +94,7 @@ public struct Step2LoadingView: View {
         if let url = pdfURL {
             return url.deletingPathExtension().lastPathComponent
         }
-        return "Aucune évaluation sélectionnée"
+        return appState.t(.noEvalSelected)
     }
 
     private var isSelectedScanCompleted: Bool {
@@ -188,11 +188,11 @@ public struct Step2LoadingView: View {
                         .tint(.blue)
 
                     VStack(spacing: 4) {
-                        Text("Chargement de l'évaluation...")
+                        Text(appState.t(.loadingEvalDots))
                             .font(.system(size: 14.5, weight: .bold, design: .rounded))
                             .foregroundColor(.primary)
 
-                        Text("Préparation du document, des classes et des archives")
+                        Text(appState.t(.preparingDocClassesBackups))
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -288,7 +288,7 @@ public struct Step2LoadingView: View {
                 .foregroundColor(.blue)
                 .font(.system(size: 14))
 
-            Text("L'évaluation sera archivée dans `/Backup`, découpée en copies individuelles, puis associée à chaque élève avant l'envoi dans leur espace sécurisé.")
+            Text(appState.t(.backupArchiveExplain))
                 .font(.system(size: 11.5))
                 .foregroundColor(.secondary)
                 .lineLimit(2)
@@ -339,7 +339,7 @@ public struct Step2LoadingView: View {
                             let others = availableScans.filter { scan in !completed.contains(where: { $0.id == scan.id }) }
 
                             if !completed.isEmpty {
-                                Section("Évaluations corrigées (100 %)") {
+                                Section(appState.t(.completedEvalsSection)) {
                                     ForEach(completed) { scan in
                                         Button {
                                             selectScan(scan)
@@ -356,7 +356,7 @@ public struct Step2LoadingView: View {
                             }
 
                             if !others.isEmpty {
-                                Section("Autres évaluations") {
+                                Section(appState.t(.otherEvalsSection)) {
                                     ForEach(others) { scan in
                                         Button {
                                             selectScan(scan)
@@ -378,7 +378,7 @@ public struct Step2LoadingView: View {
                         Button {
                             isExternalPickerPresented = true
                         } label: {
-                            Label("Importer un PDF depuis le disque...", systemImage: "folder.badge.plus")
+                            Label(appState.t(.importPdfFromDisk), systemImage: "folder.badge.plus")
                         }
                     } label: {
                         HStack(spacing: 4) {
@@ -394,7 +394,7 @@ public struct Step2LoadingView: View {
                         .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .help("Choisir une autre évaluation ou importer un fichier PDF")
+                    .help(appState.t(.chooseEvalOrImportPdf))
                 }
 
                 Spacer(minLength: 8)
@@ -403,7 +403,7 @@ public struct Step2LoadingView: View {
                 HStack(spacing: 8) {
                     pagesPerCopySlidingSelector
 
-                    Text("pages / copie")
+                    Text(appState.t(.pagesPerCopyUnit))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: true, vertical: false)
@@ -414,7 +414,7 @@ public struct Step2LoadingView: View {
 
             // Ligne 2 : Type de distribution (2 Chips style StudentEditSheet)
             HStack(spacing: 10) {
-                Text("Type :")
+                Text(appState.t(.typeLabelColon))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
 
@@ -434,8 +434,8 @@ public struct Step2LoadingView: View {
                 // Chip 2 : Compléter une distribution (avec Popover filtrable des Backups)
                 distributionModeChip(
                     title: mode == .catchUpAbsents && selectedBackup != nil
-                        ? "Compléter : \(selectedBackup!.evaluationTitle)"
-                        : "Compléter une distribution",
+                        ? String(format: appState.t(.completeArchiveTitleFmt), selectedBackup!.evaluationTitle)
+                        : appState.t(.completeDistributionTitleKey),
                     icon: "archivebox.fill",
                     isSelected: mode == .catchUpAbsents,
                     tint: .orange,
@@ -519,7 +519,7 @@ public struct Step2LoadingView: View {
                     .foregroundColor(.purple)
                     .font(.system(size: 13))
 
-                Text("Date :")
+                Text(appState.t(.dateLabelColon))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
 
@@ -537,14 +537,14 @@ public struct Step2LoadingView: View {
                     .foregroundColor(selectedClassId == nil ? .orange : .blue)
                     .font(.system(size: 13))
 
-                Text("Classe :")
+                Text(appState.t(.classLabelColon))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
 
-                Picker("Classe", selection: $selectedClassId) {
-                    Text("— Choisir une classe —").tag(nil as String?)
+                Picker(appState.t(.navStudents), selection: $selectedClassId) {
+                    Text(appState.t(.chooseClassPlaceholder)).tag(nil as String?)
                     ForEach(appState.classes) { cls in
-                        Text("\(cls.name) (\(cls.studentCount) élèves)").tag(cls.id as String?)
+                        Text(String(format: appState.t(.classStudentsCountFmt), cls.name, cls.studentCount)).tag(cls.id as String?)
                     }
                 }
                 .labelsHidden()
@@ -567,12 +567,12 @@ public struct Step2LoadingView: View {
                     .foregroundColor(.orange)
                     .font(.system(size: 13))
 
-                Text("Nom :")
+                Text(appState.t(.nameLabelColon))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: true, vertical: false)
 
-                TextField("Nom de l'évaluation...", text: $evalTitle)
+                TextField(appState.t(.evalNamePlaceholder), text: $evalTitle)
                     .font(.system(size: 12.5))
                     .textFieldStyle(.roundedBorder)
             }
@@ -586,7 +586,7 @@ public struct Step2LoadingView: View {
                     .foregroundColor(.orange)
                     .font(.system(size: 13))
 
-                Text("Archive cible :")
+                Text(appState.t(.targetArchiveColon))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.secondary)
 
@@ -627,7 +627,7 @@ public struct Step2LoadingView: View {
                 Button {
                     prepareAndOpenBackupPopover()
                 } label: {
-                    Text("Changer d'archive")
+                    Text(appState.t(.changeArchive))
                         .font(.system(size: 11.5, weight: .semibold))
                 }
                 .buttonStyle(.bordered)
@@ -638,7 +638,7 @@ public struct Step2LoadingView: View {
                     .foregroundColor(.orange)
                     .font(.system(size: 14))
 
-                Text("Aucune archive sélectionnée. Choisissez l'évaluation archivée dans `/Backup` à compléter.")
+                Text(appState.t(.noArchiveSelectedHint))
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
@@ -648,7 +648,7 @@ public struct Step2LoadingView: View {
                 Button {
                     prepareAndOpenBackupPopover()
                 } label: {
-                    Label("Choisir une archive...", systemImage: "archivebox")
+                    Label(appState.t(.chooseArchiveDots), systemImage: "archivebox")
                         .font(.system(size: 12, weight: .semibold))
                 }
                 .buttonStyle(.borderedProminent)
@@ -671,13 +671,13 @@ public struct Step2LoadingView: View {
                         .tint(.orange)
 
                     VStack(spacing: 6) {
-                        Text("Chargement des archives `/Backup`...")
+                        Text(appState.t(.loadingBackupArchives))
                             .font(.system(size: 14, weight: .bold, design: .rounded))
                             .foregroundColor(.primary)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
 
-                        Text("Récupération de la liste des évaluations archivées")
+                        Text(appState.t(.fetchingArchivedEvals))
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -695,20 +695,20 @@ public struct Step2LoadingView: View {
                         .foregroundColor(.orange.opacity(0.8))
 
                     VStack(spacing: 6) {
-                        Text("Aucune évaluation archivée dans `/Backup`")
+                        Text(appState.t(.noArchivedEvals))
                             .font(.system(size: 14, weight: .bold, design: .rounded))
                             .foregroundColor(.primary)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
 
-                        Text("Distribuez d'abord une évaluation complète pour créer une archive réutilisable lors d'un rattrapage.")
+                        Text(appState.t(.noArchivedEvalsHint))
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Button("Fermer") {
+                    Button(appState.t(.actionClose)) {
                         showBackupPickerPopover = false
                     }
                     .buttonStyle(.bordered)
@@ -724,9 +724,9 @@ public struct Step2LoadingView: View {
                     // En-tête
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Compléter une distribution")
+                            Text(appState.t(.completeDistributionTitle))
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
-                            Text("Sélectionnez l'archive `/Backup` cible pour fusionner ces copies")
+                            Text(appState.t(.selectBackupToMerge))
                                 .font(.system(size: 11.5))
                                 .foregroundColor(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -749,7 +749,7 @@ public struct Step2LoadingView: View {
                             Image(systemName: "magnifyingglass")
                                 .foregroundColor(.secondary)
                                 .font(.system(size: 12))
-                            TextField("Rechercher une archive...", text: $backupSearchQuery)
+                            TextField(appState.t(.searchArchivePlaceholder), text: $backupSearchQuery)
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 12.5))
                             if !backupSearchQuery.isEmpty {
@@ -773,7 +773,7 @@ public struct Step2LoadingView: View {
                                 selectedBackupClassFilter = "Toutes"
                             } label: {
                                 HStack {
-                                    Text("Toutes les classes (\(existingBackups.count))")
+                                    Text(String(format: appState.t(.allClassesCountFmt), existingBackups.count))
                                     if selectedBackupClassFilter == "Toutes" {
                                         Image(systemName: "checkmark")
                                     }
@@ -800,7 +800,7 @@ public struct Step2LoadingView: View {
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundColor(.blue)
 
-                                Text(selectedBackupClassFilter == "Toutes" ? "Toutes les classes" : selectedBackupClassFilter)
+                                Text(selectedBackupClassFilter == "Toutes" ? appState.t(.filterAllClasses) : selectedBackupClassFilter)
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundColor(.primary)
                                     .lineLimit(1)
@@ -826,12 +826,12 @@ public struct Step2LoadingView: View {
                             Image(systemName: "magnifyingglass")
                                 .font(.system(size: 26))
                                 .foregroundColor(.secondary.opacity(0.45))
-                            Text("Aucune archive trouvée")
+                            Text(appState.t(.noArchiveFound))
                                 .font(.system(size: 13, weight: .semibold))
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
                             if selectedBackupClassFilter != "Toutes" || !backupSearchQuery.isEmpty {
-                                Button("Afficher toutes les classes (\(existingBackups.count))") {
+                                Button(String(format: appState.t(.showAllClassesCountFmt), existingBackups.count)) {
                                     selectedBackupClassFilter = "Toutes"
                                     backupSearchQuery = ""
                                 }
@@ -967,7 +967,7 @@ public struct Step2LoadingView: View {
             .buttonStyle(.plain)
             .popover(isPresented: $showCustomPagesPopover) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Pages par copie personnalisé")
+                    Text(appState.t(.customPagesPerCopy))
                         .font(.system(size: 12, weight: .bold))
 
                     HStack {
@@ -978,7 +978,7 @@ public struct Step2LoadingView: View {
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 90)
 
-                        Button("Ajouter") {
+                        Button(appState.t(.actionAdd)) {
                             if let val = Int(customPagesInput), val > 0 {
                                 if !availablePageStops.contains(val) {
                                     availablePageStops.append(val)
@@ -1015,13 +1015,13 @@ public struct Step2LoadingView: View {
             } else if let doc = loadedPDFDoc {
                 VStack(spacing: 0) {
                     HStack {
-                        Label("\(totalPages) page(s) au total", systemImage: "doc.text")
+                        Label(String(format: appState.t(.totalPagesCountFmt), totalPages), systemImage: "doc.text")
                             .font(.caption2)
                             .foregroundColor(.secondary)
 
                         Spacer()
 
-                        Text("Estimation : \(estimatedCopiesCount) copie(s) élève(s)")
+                        Text(String(format: appState.t(.estimatedCopiesFmt), estimatedCopiesCount))
                             .font(.caption.bold())
                             .foregroundColor(Color(hex: "10B981"))
                     }
@@ -1041,7 +1041,7 @@ public struct Step2LoadingView: View {
                         .font(.system(size: 38))
                         .foregroundColor(.secondary.opacity(0.35))
 
-                    Text("Aucune évaluation sélectionnée pour la prévisualisation")
+                    Text(appState.t(.noEvalSelectedPreview))
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(.secondary)
                 }
@@ -1266,7 +1266,7 @@ public struct Step2LoadingView: View {
         }
 
         var eval = Evaluation(
-            title: evalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Évaluation" : evalTitle.trimmingCharacters(in: .whitespacesAndNewlines),
+            title: evalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? appState.t(.evaluationLabel) : evalTitle.trimmingCharacters(in: .whitespacesAndNewlines),
             date: evalDate,
             className: selectedGroup,
             maxScore: evalMaxScore,

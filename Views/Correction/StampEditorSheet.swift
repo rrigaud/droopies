@@ -315,6 +315,7 @@ private struct HandDrawnHighlightSecondaryShape: Shape {
 
 public struct StampEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppState.self) private var appState
 
     public let existingStamp: StampDefinition?
     public let onSave: (StampDefinition) -> Void
@@ -354,7 +355,7 @@ public struct StampEditorSheet: View {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return StampDefinition(
             id: existingStamp?.id ?? "custom_\(UUID().uuidString)",
-            title: trimmed.isEmpty ? "Aperçu" : trimmed,
+            title: trimmed.isEmpty ? appState.t(.stampPreviewLabel) : trimmed,
             icon: existingStamp?.icon ?? "",
             bgHex: "FFFFFF",
             fgHex: colorHex,
@@ -391,18 +392,18 @@ public struct StampEditorSheet: View {
                 }
             }
             .background(Color.primary.opacity(0.03))
-            .navigationTitle(existingStamp == nil ? "Créer un tampon" : "Modifier le tampon")
+            .navigationTitle(existingStamp == nil ? appState.t(.stampCreateTitle) : appState.t(.stampEditTitle))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Annuler") {
+                    Button(appState.t(.actionCancel)) {
                         dismiss()
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Enregistrer ce tampon") {
+                    Button(appState.t(.stampSaveButton)) {
                         onSave(previewStamp)
                         dismiss()
                     }
@@ -421,10 +422,10 @@ public struct StampEditorSheet: View {
             // 1. Texte multi-lignes (TextEditor pour que Entrée aille vraiment à la ligne)
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Texte du tampon")
+                    Text(appState.t(.stampTextSection))
                         .font(.headline)
                     Spacer()
-                    Text("Appuyez sur Entrée pour aller à la ligne")
+                    Text(appState.t(.stampEnterNewlineHint))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -445,7 +446,7 @@ public struct StampEditorSheet: View {
                         )
 
                     if text.isEmpty {
-                        Text("Saisissez votre remarque...")
+                        Text(appState.t(.stampTextPlaceholder))
                             .foregroundColor(.secondary.opacity(0.6))
                             .padding(.horizontal, 13)
                             .padding(.vertical, 16)
@@ -455,7 +456,7 @@ public struct StampEditorSheet: View {
                 .frame(height: 96)
                 .clipped()
 
-                Picker("Alignement", selection: $alignment) {
+                Picker(appState.t(.stampAlignmentLabel), selection: $alignment) {
                     Image(systemName: "text.alignleft").tag(StampTextAlignment.leading)
                     Image(systemName: "text.aligncenter").tag(StampTextAlignment.center)
                     Image(systemName: "text.alignright").tag(StampTextAlignment.trailing)
@@ -468,13 +469,13 @@ public struct StampEditorSheet: View {
 
             // 2. Style & Typographie
             VStack(alignment: .leading, spacing: 14) {
-                Text("Style & Typographie")
+                Text(appState.t(.stampStyleSection))
                     .font(.headline)
 
                 HStack {
-                    Text("Police")
+                    Text(appState.t(.textFontLabel))
                     Spacer()
-                    Picker("Police", selection: $fontName) {
+                    Picker(appState.t(.textFontLabel), selection: $fontName) {
                         ForEach(AnnotationFontOption.allFonts) { opt in
                             Text(opt.displayName).tag(opt.id)
                         }
@@ -484,7 +485,7 @@ public struct StampEditorSheet: View {
                 }
 
                 HStack(spacing: 12) {
-                    Text("Couleur")
+                    Text(appState.t(.stampColorLabel))
                     Spacer()
                     ForEach(inkPalette, id: \.hex) { item in
                         Button {
@@ -510,11 +511,11 @@ public struct StampEditorSheet: View {
                 }
 
                 HStack {
-                    Text("Contour")
+                    Text(appState.t(.stampContourLabel))
                     Spacer()
-                    Picker("Contour", selection: $borderStyle) {
+                    Picker(appState.t(.stampContourLabel), selection: $borderStyle) {
                         ForEach(StampBorderStyle.allCases) { style in
-                            Text(style.displayName).tag(style)
+                            Text(style.localizedName(lang: appState.settings.language)).tag(style)
                         }
                     }
                     .labelsHidden()
@@ -523,7 +524,7 @@ public struct StampEditorSheet: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Taille")
+                        Text(appState.t(.textSizeLabel))
                         Spacer()
                         Text("\(Int(fontSize.rounded())) pt")
                             .foregroundColor(.secondary)
@@ -533,7 +534,7 @@ public struct StampEditorSheet: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Rotation")
+                        Text(appState.t(.stampRotationLabel))
                         Spacer()
                         Text("\(Int(rotationDegrees.rounded()))°")
                             .foregroundColor(.secondary)
@@ -562,7 +563,7 @@ public struct StampEditorSheet: View {
 
     private var previewColumn: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Aperçu sur copie")
+            Text(appState.t(.stampPreviewOnCopy))
                 .font(.headline)
 
             ZStack {
@@ -585,7 +586,7 @@ public struct StampEditorSheet: View {
             }
             .frame(minHeight: 220)
 
-            Toggle("Afficher dans les favoris", isOn: $isFavorite)
+            Toggle(appState.t(.stampShowInFavorites), isOn: $isFavorite)
                 .font(.subheadline.weight(.medium))
                 .padding(14)
                 .background(

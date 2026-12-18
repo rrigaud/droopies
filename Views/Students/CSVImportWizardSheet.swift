@@ -182,7 +182,7 @@ public struct CSVImportWizardSheet: View {
                     VStack(spacing: 12) {
                         ProgressView()
                             .controlSize(.large)
-                        Text("Analyse du fichier CSV en cours...")
+                        Text(appState.t(.csvAnalyzingDots))
                             .font(.subheadline.bold())
                     }
                     .padding(24)
@@ -209,8 +209,8 @@ public struct CSVImportWizardSheet: View {
                 loadCloudCSVFile(cloudFile)
             }
         }
-        .alert("Erreur", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) { errorMessage = nil }
+        .alert(appState.t(.errorTitle), isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button(appState.t(.okButton), role: .cancel) { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
         }
@@ -264,11 +264,11 @@ public struct CSVImportWizardSheet: View {
             VStack(spacing: 32) {
                 // Titre et explications
                 VStack(spacing: 8) {
-                    Text("Importer une liste d'élèves")
+                    Text(appState.t(.csvImportTitle))
                         .font(.system(size: 28, weight: .bold, design: .rounded))
                         .foregroundColor(.primary)
 
-                    Text("Sélectionnez votre fichier CSV ou TXT (export Pronote, Siècle, Onde ou tableur).")
+                    Text(appState.t(.csvImportSubtitle))
                         .font(.system(size: 15))
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
@@ -299,11 +299,11 @@ public struct CSVImportWizardSheet: View {
                             }
 
                             VStack(spacing: 6) {
-                                Text("Sur cet appareil")
+                                Text(appState.t(.onThisDevice))
                                     .font(.system(size: 18, weight: .bold))
                                     .foregroundColor(.primary)
 
-                                Text("Fichiers locaux, iCloud Drive ou Téléchargements")
+                                Text(appState.t(.localFilesSubtitle))
                                     .font(.system(size: 12))
                                     .foregroundColor(.secondary)
                                     .multilineTextAlignment(.center)
@@ -311,7 +311,7 @@ public struct CSVImportWizardSheet: View {
                             }
 
                             HStack(spacing: 6) {
-                                Text("Parcourir")
+                                Text(appState.t(.actionBrowse))
                                     .font(.system(size: 13, weight: .semibold))
                                 Image(systemName: "folder")
                                     .font(.system(size: 12, weight: .bold))
@@ -347,11 +347,11 @@ public struct CSVImportWizardSheet: View {
                             }
 
                             VStack(spacing: 6) {
-                                Text("Sur \(cloudName)")
+                                Text(String(format: appState.t(.onCloudFmt), cloudName))
                                     .font(.system(size: 18, weight: .bold))
                                     .foregroundColor(.primary)
 
-                                Text("Fichiers CSV placés dans le dossier Configuration")
+                                Text(appState.t(.csvInConfigSubtitle))
                                     .font(.system(size: 12))
                                     .foregroundColor(.secondary)
                                     .multilineTextAlignment(.center)
@@ -359,7 +359,7 @@ public struct CSVImportWizardSheet: View {
                             }
 
                             HStack(spacing: 6) {
-                                Text("Parcourir")
+                                Text(appState.t(.actionBrowse))
                                     .font(.system(size: 13, weight: .semibold))
                                 Image(systemName: "folder")
                                     .font(.system(size: 12, weight: .bold))
@@ -413,7 +413,7 @@ public struct CSVImportWizardSheet: View {
                                     loadCSV(text: manualCSVText, sourceName: "Texte collé")
                                 } label: {
                                     HStack(spacing: 6) {
-                                        Text("Analyser ce texte")
+                                        Text(appState.t(.analyzeThisText))
                                         Image(systemName: "arrow.right")
                                     }
                                     .font(.system(size: 13, weight: .semibold))
@@ -462,17 +462,17 @@ public struct CSVImportWizardSheet: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text("Correspondance des colonnes")
+                        Text(appState.t(.columnMappingTitle))
                             .font(.system(size: 16, weight: .bold))
                         Text("•")
                             .foregroundColor(.secondary)
-                        Text("\(loadedFileName) (\(rawRows.count) lignes)")
+                        Text(String(format: appState.t(.csvFileLinesFmt), loadedFileName, rawRows.count))
                             .font(.system(size: 12.5, weight: .medium))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
 
-                    Text("Indiquez le contenu de chaque colonne pour que Droopies prépare les fiches élèves.")
+                    Text(appState.t(.columnMappingSubtitle))
                         .font(.system(size: 12.5))
                         .foregroundColor(.secondary)
                 }
@@ -483,7 +483,7 @@ public struct CSVImportWizardSheet: View {
                 if isStep2Valid {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill")
-                        Text("Champs requis identifiés")
+                        Text(appState.t(.requiredFieldsIdentified))
                     }
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(Color(hex: "10B981"))
@@ -494,7 +494,7 @@ public struct CSVImportWizardSheet: View {
                 } else {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
-                        Text("Classe et Nom requis")
+                        Text(appState.t(.classAndNameRequired))
                     }
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(.orange)
@@ -535,7 +535,7 @@ public struct CSVImportWizardSheet: View {
         return VStack(alignment: .leading, spacing: 10) {
             // En-tête de la colonne : Numéro & Menu déroulant Droopy v5
             VStack(alignment: .leading, spacing: 4) {
-                Text("COLONNE \(colIndex + 1)")
+                Text(String(format: appState.t(.columnNumberFmt), colIndex + 1))
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(.secondary)
 
@@ -646,10 +646,10 @@ public struct CSVImportWizardSheet: View {
                     }
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Sélection des élèves à importer")
+                        Text(appState.t(.selectStudentsImportTitle))
                             .font(.system(size: 16, weight: .bold))
 
-                        Text("Vérifiez la liste avant la création des fiches et dossiers cloud.")
+                        Text(appState.t(.selectStudentsImportSubtitle))
                             .font(.system(size: 12.5))
                             .foregroundColor(.secondary)
                     }
@@ -657,7 +657,7 @@ public struct CSVImportWizardSheet: View {
                     Spacer()
 
                     // Compteur
-                    Text("\(selectedCount) / \(candidates.count) sélectionnés")
+                    Text(String(format: appState.t(.selectedOutOfTotalFmt), selectedCount, candidates.count))
                         .font(.system(size: 12.5, weight: .bold))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
@@ -722,7 +722,7 @@ public struct CSVImportWizardSheet: View {
                     if isHeader && isSelected {
                         HStack(spacing: 4) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                            Text("En-tête probable")
+                            Text(appState.t(.probableHeader))
                         }
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(.red)
@@ -731,7 +731,7 @@ public struct CSVImportWizardSheet: View {
                         .background(Color.red.opacity(0.15))
                         .clipShape(Capsule())
                     } else if isHeader && !isSelected {
-                        Text("(En-tête ignoré)")
+                        Text(appState.t(.headerIgnored))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(.secondary)
                             .padding(.horizontal, 8)
@@ -742,7 +742,7 @@ public struct CSVImportWizardSheet: View {
                 }
 
                 if isHeader && isSelected {
-                    Text("Cette première ligne ressemble à des titres de colonnes. Décochez-la si ce n'est pas un élève.")
+                    Text(appState.t(.headerWarningDesc))
                         .font(.caption2)
                         .foregroundColor(.red.opacity(0.8))
                 }
@@ -766,13 +766,13 @@ public struct CSVImportWizardSheet: View {
                 .frame(width: 30, alignment: .center)
 
             // Identifiant
-            Text(candidate.login.isEmpty ? "Auto-généré" : candidate.login)
+            Text(candidate.login.isEmpty ? appState.t(.csvAutoGenerated) : candidate.login)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundColor(candidate.login.isEmpty ? .secondary.opacity(0.6) : .secondary)
                 .frame(width: 140, alignment: .leading)
 
             // Mot de passe
-            Text(candidate.password.isEmpty ? "Auto-généré" : candidate.password)
+            Text(candidate.password.isEmpty ? appState.t(.csvAutoGenerated) : candidate.password)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundColor(candidate.password.isEmpty ? .secondary.opacity(0.6) : .secondary)
                 .frame(width: 120, alignment: .leading)
@@ -832,7 +832,7 @@ public struct CSVImportWizardSheet: View {
                     setAllSelection(to: false)
                 }
             } label: {
-                Label("Tout décocher", systemImage: "xmark.circle")
+                Label(appState.t(.uncheckAll), systemImage: "xmark.circle")
                     .font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(.bordered)
@@ -865,7 +865,7 @@ public struct CSVImportWizardSheet: View {
                     setAllSelection(to: true)
                 }
             } label: {
-                Label("Tout cocher", systemImage: "checkmark.circle")
+                Label(appState.t(.checkAll), systemImage: "checkmark.circle")
                     .font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(.bordered)
@@ -913,8 +913,8 @@ public struct CSVImportWizardSheet: View {
                 .tint(isAllSelected ? .blue : nil)
                 .fixedSize()
                 .help(isAllSelected
-                      ? "Décocher toute la classe \(classe)"
-                      : "Cocher toute la classe \(classe)")
+                      ? String(format: appState.t(.csvUncheckClassFmt), classe)
+                      : String(format: appState.t(.checkClassFmt), classe))
             }
         }
     }
@@ -933,7 +933,7 @@ public struct CSVImportWizardSheet: View {
                         .foregroundColor(.orange)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Doublon potentiel détecté (\(activeConflictIndex + 1) / \(pendingConflicts.count))")
+                        Text(String(format: appState.t(.duplicateDetectedFmt), activeConflictIndex + 1, pendingConflicts.count))
                             .font(.system(size: 17, weight: .bold))
                         Text(conflict.reason)
                             .font(.system(size: 13, weight: .medium))
@@ -942,7 +942,7 @@ public struct CSVImportWizardSheet: View {
                     Spacer()
                 }
 
-                Text("Cet élève est déjà présent dans votre base de données Droopies. Souhaitez-vous l'ignorer ou l'importer en double ?")
+                Text(appState.t(.duplicateDesc))
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -954,7 +954,7 @@ public struct CSVImportWizardSheet: View {
                         HStack(spacing: 6) {
                             Image(systemName: "person.crop.circle.badge.checkmark")
                                 .foregroundColor(.blue)
-                            Text("Déjà dans Droopies")
+                            Text(appState.t(.alreadyInDroopies))
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(.blue)
                         }
@@ -971,7 +971,7 @@ public struct CSVImportWizardSheet: View {
                             }
                         }
 
-                        Text("Dossier : \(conflict.existingStudent.folderName)")
+                        Text(String(format: appState.t(.folderColonFmt), conflict.existingStudent.folderName))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -986,7 +986,7 @@ public struct CSVImportWizardSheet: View {
                         HStack(spacing: 6) {
                             Image(systemName: "doc.text")
                                 .foregroundColor(.orange)
-                            Text("Dans le fichier CSV")
+                            Text(appState.t(.inCsvFile))
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(.orange)
                         }
@@ -1003,7 +1003,7 @@ public struct CSVImportWizardSheet: View {
                             }
                         }
 
-                        Text("Ligne #\(conflict.candidate.rawIndex) du fichier")
+                        Text(String(format: appState.t(.fileLineFmt), conflict.candidate.rawIndex))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -1019,7 +1019,7 @@ public struct CSVImportWizardSheet: View {
                     Button {
                         resolveCurrentConflict(shouldImport: false)
                     } label: {
-                        Text("Ignorer cet élève (Recommandé)")
+                        Text(appState.t(.ignoreStudentRecommended))
                             .font(.system(size: 13, weight: .bold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
@@ -1032,7 +1032,7 @@ public struct CSVImportWizardSheet: View {
                     Button {
                         resolveCurrentConflict(shouldImport: true)
                     } label: {
-                        Text("Importer quand même")
+                        Text(appState.t(.importAnyway))
                             .font(.system(size: 13, weight: .bold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
@@ -1044,7 +1044,7 @@ public struct CSVImportWizardSheet: View {
                 }
 
                 if pendingConflicts.count > 1 {
-                    Button("Ignorer tous les doublons restants") {
+                    Button(appState.t(.ignoreAllRemainingDuplicates)) {
                         ignoreAllRemainingConflicts()
                     }
                     .font(.caption)
@@ -1101,14 +1101,14 @@ public struct CSVImportWizardSheet: View {
                         .foregroundStyle(LinearGradient(colors: [.green, .mint], startPoint: .topLeading, endPoint: .bottomTrailing))
 
                     VStack(spacing: 8) {
-                        Text("Importation réussie !")
+                        Text(appState.t(.importSuccessTitle))
                             .font(.system(size: 24, weight: .bold, design: .rounded))
 
-                        Text("\(importSuccessCount) nouveaux élèves importés et configurés.")
+                        Text(String(format: appState.t(.newStudentsImportedFmt), importSuccessCount))
                             .font(.system(size: 15, weight: .medium))
                             .foregroundColor(.secondary)
 
-                        Text("Dossiers et partages synchronisés sur \(cloudName).")
+                        Text(String(format: appState.t(.foldersSyncedOnFmt), cloudName))
                             .font(.system(size: 13))
                             .foregroundColor(.secondary)
                     }
@@ -1118,10 +1118,10 @@ public struct CSVImportWizardSheet: View {
                         .controlSize(.large)
 
                     VStack(spacing: 8) {
-                        Text("Importation en cours...")
+                        Text(appState.t(.importingInProgress))
                             .font(.system(size: 20, weight: .bold))
 
-                        Text("Élève \(importCurrentIndex) sur \(importTotalCount)")
+                        Text(String(format: appState.t(.studentIndexOfTotalFmt), importCurrentIndex, importTotalCount))
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(.blue)
 
@@ -1144,7 +1144,7 @@ public struct CSVImportWizardSheet: View {
                         .tint(.blue)
                         .frame(maxWidth: 360)
 
-                    Text("Temporisation douce active pour respecter les quotas de votre stockage \(cloudName).")
+                    Text(String(format: appState.t(.gentleThrottlingNoteFmt), cloudName))
                         .font(.caption2)
                         .foregroundColor(.secondary.opacity(0.8))
                 }
@@ -1174,10 +1174,10 @@ public struct CSVImportWizardSheet: View {
             } else if let text = try? String(contentsOf: url, encoding: .utf8) {
                 loadCSV(text: text, sourceName: url.lastPathComponent)
             } else {
-                errorMessage = "Impossible de lire le fichier sélectionné."
+                errorMessage = appState.t(.csvCannotReadFile)
             }
         case .failure(let err):
-            errorMessage = "Erreur de sélection : \(err.localizedDescription)"
+            errorMessage = String(format: appState.t(.csvSelectionErrorFmt), err.localizedDescription)
         }
     }
 
@@ -1194,13 +1194,13 @@ public struct CSVImportWizardSheet: View {
                 } else {
                     await MainActor.run {
                         self.isLoadingFile = false
-                        self.errorMessage = "Impossible de décoder l'encodage du fichier CSV."
+                        self.errorMessage = appState.t(.csvCannotDecodeEncoding)
                     }
                 }
             } catch {
                 await MainActor.run {
                     self.isLoadingFile = false
-                    self.errorMessage = "Erreur lors du téléchargement Cloud : \(error.localizedDescription)"
+                    self.errorMessage = String(format: appState.t(.csvCloudDownloadErrorFmt), error.localizedDescription)
                 }
             }
         }
@@ -1217,7 +1217,7 @@ public struct CSVImportWizardSheet: View {
     private func loadCSV(text: String, sourceName: String) {
         let parsed = parseCSVRobust(text: text)
         guard !parsed.isEmpty else {
-            errorMessage = "Le fichier ne contient aucune ligne de données exploitable."
+            errorMessage = appState.t(.csvNoUsableRows)
             return
         }
 
@@ -1410,8 +1410,8 @@ public struct CSVImportWizardSheet: View {
                 return false
             }) {
                 let reason = (!candLogin.isEmpty && existing.login.lowercased() == candLogin) ?
-                    "Même identifiant : « \(existing.login) »" :
-                    "Même nom (« \(existing.name) ») dans la classe « \(existing.classe) »"
+                    String(format: appState.t(.csvSameLoginFmt), existing.login) :
+                    String(format: appState.t(.csvSameNameClassFmt), existing.name, existing.classe)
                 conflicts.append(DuplicateConflict(candidate: cand, existingStudent: existing, reason: reason))
             }
         }
@@ -1450,7 +1450,7 @@ public struct CSVImportWizardSheet: View {
                 await MainActor.run {
                     self.importCurrentIndex = idx + 1
                     self.currentProcessingStudentName = "\(cand.name) (\(cand.classe))"
-                    self.currentProcessingAction = "Génération des identifiants et configuration..."
+                    self.currentProcessingAction = appState.t(.csvGeneratingLogins)
                     self.importProgress = Double(idx) / Double(toImport.count)
                 }
 
@@ -1470,7 +1470,7 @@ public struct CSVImportWizardSheet: View {
 
                 // Création physique du dossier et lien partagé sur le Cloud
                 await MainActor.run {
-                    self.currentProcessingAction = "Création du dossier et du partage sur \(self.cloudName)..."
+                    self.currentProcessingAction = String(format: appState.t(.csvCreatingFolderShareFmt), self.cloudName)
                 }
 
                 let synced = (try? await appState.storageManager.ensureSingleStudentFolder(student)) ?? student
@@ -1490,7 +1490,7 @@ public struct CSVImportWizardSheet: View {
 
             await MainActor.run {
                 self.isImportFinished = true
-                self.currentProcessingAction = "Synchronisation de la base de données terminée !"
+                self.currentProcessingAction = appState.t(.csvSyncComplete)
             }
 
             // Pause de 2.5 secondes pour afficher le résultat, puis fermeture automatique

@@ -282,7 +282,7 @@ struct Step4DistributionView: View {
         ) { result in
             switch result {
             case .success:
-                showTransientFeedback("Export CSV enregistré")
+                showTransientFeedback(appState.t(.csvExportSaved))
             case .failure(let error):
                 showTransientFeedback("Erreur export : \(error.localizedDescription)")
             }
@@ -295,7 +295,7 @@ struct Step4DistributionView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(activeEvaluation?.title ?? "Évaluation")
+                    Text(activeEvaluation?.title ?? appState.t(.evaluationLabel))
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.primary)
 
@@ -308,7 +308,7 @@ struct Step4DistributionView: View {
                         .clipShape(Capsule())
                 }
 
-                Text("\(alphabeticalRows.count) élèves au total • \(presentCount) copie(s) • \(absentCount) ABS")
+                Text(String(format: appState.t(.distSummaryFmt), alphabeticalRows.count, presentCount, absentCount))
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
             }
@@ -330,25 +330,25 @@ struct Step4DistributionView: View {
             } else if isCheckingCloud {
                 ProgressView()
                     .controlSize(.mini)
-                Text("Vérification…")
+                Text(appState.t(.verifyingDots))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
             } else if !appState.isOnline {
                 Image(systemName: "icloud.slash.fill")
                     .foregroundColor(.orange)
-                Text("Hors-ligne")
+                Text(appState.t(.statusOffline))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.orange)
             } else if missingFolderCount > 0 {
                 Image(systemName: "folder.badge.plus")
                     .foregroundColor(Color(hex: "F59E0B"))
-                Text("\(missingFolderCount) dossier(s) à créer")
+                Text(String(format: appState.t(.missingFoldersFmt), missingFolderCount))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(Color(hex: "D97706"))
             } else {
                 Image(systemName: "archivebox")
                     .foregroundColor(.secondary)
-                Text("Backup prêt")
+                Text(appState.t(.backupReady))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
             }
@@ -363,7 +363,7 @@ struct Step4DistributionView: View {
                 .buttonStyle(.plain)
                 .foregroundColor(.secondary)
                 .disabled(isCheckingCloud || appState.isDistributingStep3)
-                .help("Revérifier la connexion et les dossiers élèves")
+                .help(appState.t(.recheckCloudFoldersHelp))
             }
         }
         .padding(.horizontal, 12)
@@ -389,19 +389,19 @@ struct Step4DistributionView: View {
         case .preparing:
             ProgressView()
                 .controlSize(.mini)
-            Text("Préparation Backup…")
+            Text(appState.t(.preparingBackupDots))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(.secondary)
         case .downloadingExisting:
             ProgressView()
                 .controlSize(.mini)
-            Text("Récupération Backup…")
+            Text(appState.t(.fetchingBackupDots))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(.secondary)
         case .merging:
             ProgressView()
                 .controlSize(.mini)
-            Text("Fusion Backup…")
+            Text(appState.t(.mergingBackupDots))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(.secondary)
         case .uploading(let progress):
@@ -415,19 +415,19 @@ struct Step4DistributionView: View {
         case .cleaningSource:
             ProgressView()
                 .controlSize(.mini)
-            Text("Nettoyage…")
+            Text(appState.t(.cleaningDots))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(.secondary)
         case .completed:
             Image(systemName: "checkmark.icloud.fill")
                 .foregroundColor(Color(hex: "10B981"))
-            Text("Backup archivé")
+            Text(appState.t(.backupArchived))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Color(hex: "10B981"))
         case .failed(let message):
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundColor(.red)
-            Text("Échec Backup")
+            Text(appState.t(.backupFailed))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(.red)
                 .help(message)
@@ -481,10 +481,10 @@ struct Step4DistributionView: View {
                 .foregroundColor(Color(hex: "10B981"))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Distribution terminée !")
+                Text(appState.t(.distributionComplete))
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(.primary)
-                Text("\(presentCount) copie(s) distribuée(s), archive Backup enregistrée (\(absentCount) absent(s) ignoré(s)).")
+                Text(String(format: appState.t(.distCompleteDetailFmt), presentCount, absentCount))
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
             }
@@ -505,15 +505,15 @@ struct Step4DistributionView: View {
     private var kpiCardsRow: some View {
         HStack(spacing: 16) {
             kpiCard(
-                title: "Copies traitées",
+                title: appState.t(.copiesProcessedLabel),
                 value: "\(presentCount) / \(alphabeticalRows.count)",
-                subtitle: absentCount > 0 ? "\(absentCount) absent(s) (ABS)" : "Classe complète",
+                subtitle: absentCount > 0 ? "\(absentCount) \(appState.t(.statusAbsent).lowercased()) (ABS)" : appState.t(.fullClassLabel),
                 icon: "doc.on.doc.fill",
                 color: Color(hex: "3B82F6")
             )
 
             kpiCard(
-                title: "Moyenne calculée",
+                title: appState.t(.calculatedAverageLabel),
                 value: computedAverage.map { "\(Self.formatFrenchNumber($0)) / \(Self.formatFrenchNumber(activeMaxScore))" } ?? "—",
                 subtitle: "Sur \(gradedValues.count) note(s)",
                 icon: "chart.bar.fill",
@@ -572,7 +572,7 @@ struct Step4DistributionView: View {
     private var notesAndCloudTableCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Récapitulatif de la classe (A → Z)")
+                Text(appState.t(.classSummaryAZ))
                     .font(.system(size: 15, weight: .semibold))
                 Spacer()
                 if let errorText = cloudCheckSummaryError {
@@ -588,11 +588,11 @@ struct Step4DistributionView: View {
 
             // En-tête de colonnes : Élève | Note | Statut Cloud
             HStack(spacing: 12) {
-                Text("Élève")
+                Text(appState.t(.studentColHeader))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text("Note")
+                Text(appState.t(.gradeLabel))
                     .frame(width: 110, alignment: .center)
-                Text("Statut Cloud")
+                Text(appState.t(.cloudStatusHeader))
                     .frame(width: 210, alignment: .trailing)
             }
             .font(.system(size: 11, weight: .semibold))
@@ -609,7 +609,7 @@ struct Step4DistributionView: View {
                     Image(systemName: "person.3")
                         .font(.system(size: 28))
                         .foregroundColor(.secondary.opacity(0.5))
-                    Text("Aucun élève dans cette classe")
+                    Text(appState.t(.noStudentInClass))
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.secondary)
                 }
@@ -678,7 +678,7 @@ struct Step4DistributionView: View {
     @ViewBuilder
     private func gradeCellView(for row: DistributionStudentRow) -> some View {
         if row.isAbsent {
-            Text("ABS")
+            Text(appState.t(.absShort))
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .foregroundColor(Color(hex: "EF4444"))
                 .padding(.horizontal, 10)
@@ -695,7 +695,7 @@ struct Step4DistributionView: View {
                     .foregroundColor(.secondary)
             }
         } else {
-            Text("Non notée")
+            Text(appState.t(.notGraded))
                 .font(.system(size: 12))
                 .foregroundColor(.orange)
         }
@@ -707,7 +707,7 @@ struct Step4DistributionView: View {
             HStack(spacing: 5) {
                 Image(systemName: "minus.circle")
                     .font(.system(size: 12))
-                Text("Pas de copie")
+                Text(appState.t(.noCopy))
                     .font(.system(size: 12))
             }
             .foregroundColor(.secondary.opacity(0.75))
@@ -729,7 +729,7 @@ struct Step4DistributionView: View {
                 HStack(spacing: 5) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 14))
-                    Text("Envoyé")
+                    Text(appState.t(.statusSent))
                         .font(.system(size: 12, weight: .semibold))
                 }
                 .foregroundColor(Color(hex: "10B981"))
@@ -738,7 +738,7 @@ struct Step4DistributionView: View {
                 HStack(spacing: 5) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 13))
-                    Text("Échec")
+                    Text(appState.t(.statusFailed))
                         .font(.system(size: 12, weight: .semibold))
                 }
                 .foregroundColor(.red)
@@ -757,7 +757,7 @@ struct Step4DistributionView: View {
             HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.mini)
-                Text("Vérif...")
+                Text(appState.t(.verifShort))
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
             }
@@ -765,38 +765,38 @@ struct Step4DistributionView: View {
             HStack(spacing: 5) {
                 Image(systemName: "checkmark.icloud.fill")
                     .font(.system(size: 15))
-                Text("Prêt")
+                Text(appState.t(.statusReady))
                     .font(.system(size: 12, weight: .semibold))
             }
             .foregroundColor(Color(hex: "10B981"))
-            .help("En ligne, dossier cloud trouvé et lien de partage actif")
+            .help(appState.t(.cloudReadyHelp))
         case .missingFolder:
             HStack(spacing: 5) {
                 Image(systemName: "exclamationmark.icloud.fill")
                     .font(.system(size: 15))
-                Text("Dossier à créer")
+                Text(appState.t(.folderToCreate))
                     .font(.system(size: 12, weight: .medium))
             }
             .foregroundColor(Color(hex: "F59E0B"))
-            .help("Dossier élève introuvable dans le cloud")
+            .help(appState.t(.studentFolderNotFoundHelp))
         case .missingShare:
             HStack(spacing: 5) {
                 Image(systemName: "exclamationmark.icloud.fill")
                     .font(.system(size: 15))
-                Text("Partage inactif")
+                Text(appState.t(.shareInactive))
                     .font(.system(size: 12, weight: .medium))
             }
             .foregroundColor(Color(hex: "F59E0B"))
-            .help("Lien de partage cloud manquant pour cet élève")
+            .help(appState.t(.shareLinkMissingHelp))
         case .offline:
             HStack(spacing: 5) {
                 Image(systemName: "icloud.slash.fill")
                     .font(.system(size: 14))
-                Text("Hors-ligne")
+                Text(appState.t(.statusOffline))
                     .font(.system(size: 12, weight: .medium))
             }
             .foregroundColor(.secondary)
-            .help("Connexion internet ou cloud requise")
+            .help(appState.t(.internetOrCloudRequiredHelp))
         }
     }
 
@@ -938,7 +938,7 @@ struct Step4DistributionView: View {
 
         guard let sourceURL = resolveSourcePDFURL(for: evaluation) else {
             await MainActor.run {
-                distributionError = "Le fichier PDF source de l'évaluation est introuvable."
+                distributionError = appState.t(.sourcePdfNotFoundError)
             }
             return
         }
@@ -1019,7 +1019,7 @@ struct Step4DistributionView: View {
         try? await appState.storageManager.ensureSourceFolderStructure()
 
         let evalDateString = evaluation.formattedDate
-        let evalTitle = evaluation.title.isEmpty ? "Évaluation" : evaluation.title
+        let evalTitle = evaluation.title.isEmpty ? appState.t(.evaluationLabel) : evaluation.title
         let fallbackClass = activeClassName.isEmpty ? evaluation.className : activeClassName
         var failedCount = 0
 
@@ -1096,7 +1096,7 @@ struct Step4DistributionView: View {
 
         if failedCount > 0 {
             await MainActor.run {
-                distributionError = "\(failedCount) copie(s) n'ont pas pu être envoyées. Relancez Distribuer pour reprendre uniquement les copies en échec."
+                distributionError = String(format: appState.t(.failedCopiesRetryFmt), failedCount)
             }
             return
         }
@@ -1112,7 +1112,7 @@ struct Step4DistributionView: View {
         } catch {
             await MainActor.run {
                 backupStatus = .failed(error.localizedDescription)
-                distributionError = "Copies envoyées, mais l'archivage Backup a échoué : \(error.localizedDescription)"
+                distributionError = String(format: appState.t(.backupArchiveFailedFmt), error.localizedDescription)
             }
             return
         }
@@ -1241,28 +1241,28 @@ struct Step4DistributionView: View {
         let html = "<table><tbody>\(htmlRows)</tbody></table>"
 
         writeRichClipboard(html: html, plainText: plainText)
-        showTransientFeedback("Notes copiées (\(rows.count) élèves, ordre A → Z)")
+        showTransientFeedback(String(format: appState.t(.gradesCopiedToastFmt), rows.count))
     }
 
     private func copyStudentsAndGradesToClipboard() {
         let rows = alphabeticalRows
         guard !rows.isEmpty else { return }
 
-        let plainLines = ["Élève\tNote"] + rows.map { "\($0.studentName)\t\($0.formattedGrade)" }
+        let plainLines = ["\(appState.t(.studentLabel))\t\(appState.t(.gradeColumnHeader))"] + rows.map { "\($0.studentName)\t\($0.formattedGrade)" }
         let plainText = plainLines.joined(separator: "\n")
 
         let htmlBody = rows.map { row in
             "<tr><td>\(escapeHTML(row.studentName))</td><td>\(escapeHTML(row.formattedGrade))</td></tr>"
         }.joined()
-        let html = "<table><thead><tr><th>Élève</th><th>Note</th></tr></thead><tbody>\(htmlBody)</tbody></table>"
+        let html = "<table><thead><tr><th>\(escapeHTML(appState.t(.studentLabel)))</th><th>\(escapeHTML(appState.t(.gradeColumnHeader)))</th></tr></thead><tbody>\(htmlBody)</tbody></table>"
 
         writeRichClipboard(html: html, plainText: plainText)
-        showTransientFeedback("Élèves et notes copiés en tableau riche")
+        showTransientFeedback(appState.t(.richTableCopiedToast))
     }
 
     private func prepareAndOpenCSVExport() {
         let rows = alphabeticalRows
-        let csvLines = ["Élève;Note"] + rows.map { row in
+        let csvLines = ["\(appState.t(.studentLabel));\(appState.t(.gradeColumnHeader))"] + rows.map { row in
             "\(escapeCSV(row.studentName));\(escapeCSV(row.formattedGrade))"
         }
         // BOM UTF-8 pour ouverture directe avec accents corrects dans Excel / Numbers

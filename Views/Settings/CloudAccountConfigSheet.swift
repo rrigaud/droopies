@@ -90,7 +90,7 @@ public struct CloudAccountConfigSheet: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(profile.providerType.displayName)
                             .font(.headline.weight(.bold))
-                        Text(isNewDraft ? "Nouveau profil Cloud" : "Paramètres du profil")
+                        Text(isNewDraft ? appState.t(.newCloudProfile) : appState.t(.profileSettingsSection))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -126,11 +126,11 @@ public struct CloudAccountConfigSheet: View {
 
                 // 1. Nom du profil (obligatoire, toujours en premier)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Nom du profil")
+                    Text(appState.t(.profileNameLabel))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
-                    TextField("Ex. : Personnel, Collège Claudel, Lycée Monnet, Bac…", text: $label)
+                    TextField(appState.t(.profileNameExample), text: $label)
                         .textFieldStyle(.roundedBorder)
                         .focused($isLabelFocused)
                         #if os(iOS)
@@ -146,11 +146,11 @@ public struct CloudAccountConfigSheet: View {
                 // 2. Serveur Nextcloud / Nuage (si applicable) & Compte
                 if profile.providerType == .nextcloud {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Serveur Nextcloud ou Nuage Éducation")
+                        Text(appState.t(.nextcloudServerLabel))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
 
-                        TextField("Ex. : https://nuage03.apps.education.fr", text: $customKeyOverride)
+                        TextField(appState.t(.nextcloudServerExample), text: $customKeyOverride)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(.subheadline, design: .monospaced))
                             #if os(iOS)
@@ -164,14 +164,14 @@ public struct CloudAccountConfigSheet: View {
                                 }
                             }
 
-                        Text("Saisissez l'adresse de votre serveur Nextcloud ou de votre instance Nuage (apps.education.fr).")
+                        Text(appState.t(.nextcloudServerHint))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Compte \(profile.providerType.displayName)")
+                    Text(String(format: appState.t(.accountProviderFmt), profile.providerType.displayName))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
@@ -181,7 +181,7 @@ public struct CloudAccountConfigSheet: View {
                                 .foregroundStyle(.green)
 
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(currentProfile.accountDisplayName ?? "Compte connecté")
+                                Text(currentProfile.accountDisplayName ?? appState.t(.accountConnectedStatus))
                                     .font(.subheadline.weight(.medium))
                                     .lineLimit(1)
                                 if let email = currentProfile.accountEmail, !email.isEmpty {
@@ -201,7 +201,7 @@ public struct CloudAccountConfigSheet: View {
                                 if isConnecting {
                                     ProgressView().controlSize(.small)
                                 } else {
-                                    Text("Changer de compte")
+                                    Text(appState.t(.changeAccount))
                                         .font(.caption.weight(.medium))
                                 }
                             }
@@ -212,7 +212,7 @@ public struct CloudAccountConfigSheet: View {
                             Image(systemName: "person.crop.circle.badge.exclamationmark")
                                 .foregroundStyle(.orange)
 
-                            Text("Non connecté")
+                            Text(appState.t(.statusNotConnected))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
 
@@ -224,10 +224,10 @@ public struct CloudAccountConfigSheet: View {
                                 if isConnecting {
                                     HStack(spacing: 6) {
                                         ProgressView().controlSize(.small)
-                                        Text("Connexion…")
+                                        Text(appState.t(.connectingDots))
                                     }
                                 } else {
-                                    Label("Se connecter", systemImage: "person.badge.key.fill")
+                                    Label(appState.t(.actionSignIn), systemImage: "person.badge.key.fill")
                                         .font(.caption.weight(.semibold))
                                 }
                             }
@@ -251,7 +251,7 @@ public struct CloudAccountConfigSheet: View {
                             .foregroundStyle(.blue)
 
                         let cleanFolder = selectedRootFolder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                        Text(cleanFolder.isEmpty ? "À choisir…" : "/\(cleanFolder)")
+                        Text(cleanFolder.isEmpty ? appState.t(.toChooseDots) : "/\(cleanFolder)")
                             .font(.system(.subheadline, design: .monospaced))
                             .foregroundStyle(cleanFolder.isEmpty ? .secondary : .primary)
                             .lineLimit(1)
@@ -262,7 +262,7 @@ public struct CloudAccountConfigSheet: View {
                         Button {
                             showFolderPicker = true
                         } label: {
-                            Label("Choisir…", systemImage: "folder.badge.gearshape")
+                            Label(appState.t(.chooseDots), systemImage: "folder.badge.gearshape")
                                 .font(.caption.weight(.medium))
                         }
                         .buttonStyle(.bordered)
@@ -276,35 +276,35 @@ public struct CloudAccountConfigSheet: View {
                 // 4. Options avancées (repliées par défaut)
                 DisclosureGroup(
                     profile.providerType == .nextcloud
-                        ? "Connexion manuelle (Mot de passe d'application)"
-                        : "Options avancées (clé développeur personnalisée)",
+                        ? appState.t(.manualNextcloudConnection)
+                        : appState.t(.advancedCustomKeyOptions),
                     isExpanded: $showAdvancedOptions
                 ) {
                     VStack(alignment: .leading, spacing: 8) {
                         if profile.providerType == .dropbox {
-                            TextField("App Key Dropbox (laisser vide par défaut)", text: $customKeyOverride)
+                            TextField(appState.t(.dropboxAppKeyLabel), text: $customKeyOverride)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.system(.caption, design: .monospaced))
                                 #if os(iOS)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled(true)
                                 #endif
-                            Text("Laissez vide pour utiliser la clé intégrée par défaut.")
+                            Text(appState.t(.leaveEmptyDefaultKey))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         } else if profile.providerType == .googleDrive {
-                            TextField("Client ID OAuth iOS Google (laisser vide par défaut)", text: $customKeyOverride)
+                            TextField(appState.t(.googleClientIdLabel), text: $customKeyOverride)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.system(.caption, design: .monospaced))
                                 #if os(iOS)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled(true)
                                 #endif
-                            Text("Laissez vide pour utiliser la clé intégrée par défaut.")
+                            Text(appState.t(.leaveEmptyDefaultKey))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         } else if profile.providerType == .nextcloud {
-                            TextField("Identifiant Nextcloud", text: $manualLoginName)
+                            TextField(appState.t(.nextcloudLoginLabel), text: $manualLoginName)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.system(.caption, design: .monospaced))
                                 #if os(iOS)
@@ -312,19 +312,19 @@ public struct CloudAccountConfigSheet: View {
                                 .autocorrectionDisabled(true)
                                 #endif
 
-                            SecureField("Mot de passe d'application", text: $manualAppPassword)
+                            SecureField(appState.t(.appPasswordLabel), text: $manualAppPassword)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.system(.caption, design: .monospaced))
 
                             HStack {
-                                Text("Générable dans Nuage › Paramètres › Sécurité.")
+                                Text(appState.t(.appPasswordHint))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 Button {
                                     Task { await performManualNextcloudConnect() }
                                 } label: {
-                                    Text("Connecter")
+                                    Text(appState.t(.actionConnect))
                                         .font(.caption.weight(.semibold))
                                 }
                                 .buttonStyle(.bordered)
@@ -361,7 +361,7 @@ public struct CloudAccountConfigSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Annuler") {
+                    Button(appState.t(.actionCancel)) {
                         cancelAndDismiss()
                     }
                     .disabled(isConnecting || isSaving)
@@ -428,13 +428,13 @@ public struct CloudAccountConfigSheet: View {
     @MainActor
     private func performConnect() async {
         guard !cleanLabel.isEmpty else {
-            errorMessage = "Veuillez d'abord renseigner un nom de profil (ex. Personnel, Lycée Monnet…)."
+            errorMessage = appState.t(.enterProfileNameFirst)
             isLabelFocused = true
             return
         }
         if profile.providerType == .nextcloud,
            NextcloudAuthManager.normalizeServerURL(customKeyOverride) == nil {
-            errorMessage = "Veuillez d'abord renseigner l'URL de votre serveur Nextcloud ou Nuage (ex. https://nuage03.apps.education.fr)."
+            errorMessage = appState.t(.enterNextcloudUrl)
             return
         }
         isConnecting = true
@@ -458,7 +458,7 @@ public struct CloudAccountConfigSheet: View {
             }
         } catch {
             if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
-                errorMessage = "Échec de connexion : \(error.localizedDescription)"
+                errorMessage = String(format: appState.t(.connectionFailedFmt), error.localizedDescription)
             }
         }
     }
@@ -466,12 +466,12 @@ public struct CloudAccountConfigSheet: View {
     @MainActor
     private func performManualNextcloudConnect() async {
         guard !cleanLabel.isEmpty else {
-            errorMessage = "Veuillez d'abord renseigner un nom de profil (ex. Personnel, Lycée Monnet…)."
+            errorMessage = appState.t(.enterProfileNameFirst)
             isLabelFocused = true
             return
         }
         guard NextcloudAuthManager.normalizeServerURL(customKeyOverride) != nil else {
-            errorMessage = "Veuillez renseigner l'URL de votre serveur Nextcloud ou Nuage."
+            errorMessage = appState.t(.enterNextcloudUrl)
             return
         }
         isConnecting = true
@@ -494,7 +494,7 @@ public struct CloudAccountConfigSheet: View {
                 shouldActivateOnSave = true
             }
         } catch {
-            errorMessage = "Échec de connexion manuelle : \(error.localizedDescription)"
+            errorMessage = String(format: appState.t(.manualConnectionFailedFmt), error.localizedDescription)
         }
     }
 

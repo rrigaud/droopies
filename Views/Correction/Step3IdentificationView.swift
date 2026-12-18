@@ -326,7 +326,7 @@ public struct Step3IdentificationView: View {
                 .disabled(selectedCopyIndex <= 0)
 
                 if let copy {
-                    Text("Copie \(copy.index)/\(copies.count)")
+                    Text(String(format: appState.t(.copyIndexTotalFmt), copy.index, copies.count))
                         .font(.system(size: 12.5, weight: .bold, design: .rounded))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
@@ -355,7 +355,7 @@ public struct Step3IdentificationView: View {
                 // Badge statut copie courante
                 if let copy {
                     if isDup {
-                        Text("Doublon : \(copy.studentName)\(copy.grade.map { " (\($0.formattedGrade))" } ?? "")")
+                        Text(String(format: appState.t(.duplicateAlertFmt), "\(copy.studentName)\(copy.grade.map { " (\($0.formattedGrade))" } ?? "")"))
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
                             .padding(.horizontal, 8)
@@ -375,7 +375,7 @@ public struct Step3IdentificationView: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                     } else if copy.isAbsent {
-                        Text("Absent")
+                        Text(appState.t(.statusAbsent))
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(.red)
                             .padding(.horizontal, 8)
@@ -385,7 +385,7 @@ public struct Step3IdentificationView: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     } else {
-                        Text("À faire")
+                        Text(appState.t(.statusTodo))
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(.orange)
                             .padding(.horizontal, 8)
@@ -405,7 +405,7 @@ public struct Step3IdentificationView: View {
                                 .foregroundColor(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .help("Effacer l'identification de cette copie")
+                        .help(appState.t(.clearCopyIdHelp))
                     }
                 }
 
@@ -424,7 +424,7 @@ public struct Step3IdentificationView: View {
                         .fixedSize(horizontal: true, vertical: false)
                 }
                 .buttonStyle(.plain)
-                .help(showFullPagePreview ? "Afficher uniquement le haut de la copie" : "Agrandir l'aperçu de la page")
+                .help(appState.t(.enlargePagePreviewHelp))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -442,7 +442,7 @@ public struct Step3IdentificationView: View {
                     Image(systemName: "doc.viewfinder")
                         .font(.system(size: 34))
                         .foregroundColor(.secondary)
-                    Text("Aperçu de la copie indisponible")
+                    Text(appState.t(.copyPreviewUnavailable))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -469,7 +469,7 @@ public struct Step3IdentificationView: View {
                     .foregroundColor(.blue)
                     .font(.system(size: 13))
 
-                Text("Copies du paquet")
+                Text(appState.t(.packetCopiesTitle))
                     .font(.system(size: 13, weight: .semibold))
 
                 Spacer()
@@ -519,11 +519,11 @@ public struct Step3IdentificationView: View {
         }()
         let isDone = copy.isIdentified && !isDup
         let shortName: String = {
-            if copy.isAbsent { return "Absent" }
+            if copy.isAbsent { return appState.t(.statusAbsent) }
             if copy.isIdentified {
                 return copy.studentName.components(separatedBy: " ").first ?? copy.studentName
             }
-            return "À faire"
+            return appState.t(.statusTodo)
         }()
 
         let bgColor: Color = isDup
@@ -650,11 +650,11 @@ public struct Step3IdentificationView: View {
                     .foregroundColor(.blue)
                     .font(.system(size: 13))
 
-                Text("Copie #\(selectedCopy?.index ?? 1)")
+                Text(String(format: appState.t(.copyNumberFmt), selectedCopy?.index ?? 1))
                     .font(.system(size: 13, weight: .bold))
                     .lineLimit(1)
 
-                Text("•  ↑ ↓ choisir • Entrée valider")
+                Text(appState.t(.keyboardNavHint))
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
@@ -666,7 +666,7 @@ public struct Step3IdentificationView: View {
 
             // Ligne unique : Nom | Note | Bouton Lier
             HStack(spacing: 8) {
-                TextField("Nom ou prénom de l'élève...", text: $studentSearchText)
+                TextField(appState.t(.studentSearchPlaceholder), text: $studentSearchText)
                     .focused($focusedField, equals: .student)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 13.5))
@@ -699,7 +699,7 @@ public struct Step3IdentificationView: View {
                         handleMacStudentSubmit(filtered: filtered, highlightedIndex: clampedHighlight)
                     }
 
-                TextField("Note", text: $gradeText)
+                TextField(appState.t(.gradeLabel), text: $gradeText)
                     .focused($focusedField, equals: .grade)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 13.5, weight: .semibold, design: .rounded))
@@ -716,7 +716,7 @@ public struct Step3IdentificationView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "link")
-                        Text("Lier")
+                        Text(appState.t(.actionLink))
                     }
                     .font(.system(size: 13, weight: .semibold))
                 }
@@ -732,17 +732,17 @@ public struct Step3IdentificationView: View {
 
             // En-tête de la liste permanente
             HStack {
-                Text(isFilteringMac ? "Élèves filtrés (\(filtered.count))" : "Liste de la classe (\(filtered.count))")
+                Text(String(format: appState.t(.filteredStudentsCountFmt), filtered.count))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundColor(.secondary)
 
                 Spacer()
 
                 HStack(spacing: 10) {
-                    Label("Noté", systemImage: "circle.fill")
+                    Label(appState.t(.statusGraded), systemImage: "circle.fill")
                         .font(.system(size: 10.5))
                         .foregroundColor(Color(hex: "059669"))
-                    Label("Doublon", systemImage: "circle.fill")
+                    Label(appState.t(.statusDuplicate), systemImage: "circle.fill")
                         .font(.system(size: 10.5))
                         .foregroundColor(.red)
                 }
@@ -755,7 +755,7 @@ public struct Step3IdentificationView: View {
                     Image(systemName: "person.slash")
                         .font(.system(size: 26))
                         .foregroundColor(.secondary)
-                    Text("Aucun élève ne correspond à « \(studentSearchText) »")
+                    Text(String(format: appState.t(.noStudentMatchingFmt), studentSearchText))
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Spacer()
@@ -880,7 +880,7 @@ public struct Step3IdentificationView: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Text("Copie #\(selectedCopy?.index ?? 1) — Choisir l'élève")
+                Text(String(format: appState.t(.copyChooseStudentFmt), selectedCopy?.index ?? 1))
                     .font(.system(size: 14, weight: .bold))
 
                 Spacer()
@@ -986,7 +986,7 @@ public struct Step3IdentificationView: View {
 
     /// Phase 2 (iPad) : Chips barème (modèle StudentEditSheet) + Demi-points + Colonnes alignées (≤ 40) ou Pavé rapide (> 40)
     private var ipadGradePhase: some View {
-        let chosenStudentName = selectableStudents.first(where: { $0.id == selectedStudentId })?.name ?? "Élève"
+        let chosenStudentName = selectableStudents.first(where: { $0.id == selectedStudentId })?.name ?? appState.t(.studentLabel)
 
         return VStack(alignment: .leading, spacing: 10) {
             // En-tête : ‹ Élèves • Copie #X • Nom Élève + Sans note
@@ -999,7 +999,7 @@ public struct Step3IdentificationView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 11, weight: .bold))
-                        Text("Élèves")
+                        Text(appState.t(.navStudents))
                             .font(.system(size: 12, weight: .bold))
                     }
                     .padding(.horizontal, 10)
@@ -1009,7 +1009,7 @@ public struct Step3IdentificationView: View {
                 }
                 .buttonStyle(.plain)
 
-                Text("Copie #\(selectedCopy?.index ?? 1) • \(chosenStudentName)")
+                Text(String(format: appState.t(.copyHeaderFmt), selectedCopy?.index ?? 1, chosenStudentName))
                     .font(.system(size: 13.5, weight: .bold))
                     .lineLimit(1)
 
@@ -1018,7 +1018,7 @@ public struct Step3IdentificationView: View {
                 Button {
                     assignGradeAndAdvance(nil)
                 } label: {
-                    Text("Sans note")
+                    Text(appState.t(.noGradeLabel))
                         .font(.system(size: 11.5, weight: .semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -1127,7 +1127,7 @@ public struct Step3IdentificationView: View {
                 Image(systemName: "plus.circle.fill")
                     .foregroundColor(.blue)
                     .font(.subheadline)
-                Text("Barème personnalisé")
+                Text(appState.t(.customScaleTitle))
                     .font(.subheadline.bold())
                 Spacer()
                 Button {
@@ -1139,12 +1139,12 @@ public struct Step3IdentificationView: View {
                 .buttonStyle(.plain)
             }
 
-            Text("Note maximale (ex : 50, 100...) :")
+            Text(appState.t(.maxGradePrompt))
                 .font(.caption)
                 .foregroundColor(.secondary)
 
             HStack(spacing: 8) {
-                TextField("ex : 50", text: $newScaleInput)
+                TextField(appState.t(.maxGradeExample), text: $newScaleInput)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(.body, design: .rounded, weight: .semibold))
                     #if os(iOS)
@@ -1311,7 +1311,7 @@ public struct Step3IdentificationView: View {
                 Spacer()
 
                 if isOverMax {
-                    Text("Max \(maxVal)")
+                    Text(String(format: appState.t(.maxGradeShortFmt), maxVal))
                         .font(.caption.bold())
                         .foregroundColor(.white)
                         .padding(.horizontal, 8)

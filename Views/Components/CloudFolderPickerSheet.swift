@@ -10,6 +10,7 @@
 import SwiftUI
 
 public struct CloudFolderPickerSheet: View {
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     public let provider: StorageProvider
     public var onSelect: (String) -> Void
@@ -92,7 +93,7 @@ public struct CloudFolderPickerSheet: View {
                         }
                         .disabled(currentPath.isEmpty || currentPath == "/")
                         .buttonStyle(.plain)
-                        .help("Remonter d'un niveau")
+                        .help(appState.t(.goUpLevel))
 
                         // Fil d'Ariane cliquable avec défilement horizontal
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -141,7 +142,7 @@ public struct CloudFolderPickerSheet: View {
                             newFolderName = ""
                             showCreateFolderDialog = true
                         } label: {
-                            Label("Nouveau", systemImage: "folder.badge.plus")
+                            Label(appState.t(.newClassShort), systemImage: "folder.badge.plus")
                                 .font(.caption.bold())
                         }
                         .buttonStyle(.bordered)
@@ -164,17 +165,17 @@ public struct CloudFolderPickerSheet: View {
                                     .foregroundColor(.orange)
 
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Utiliser l'année scolaire \(AppSettings.currentSchoolYear)")
+                                    Text(String(format: appState.t(.useSchoolYearFmt), AppSettings.currentSchoolYear))
                                         .font(.subheadline.bold())
                                         .foregroundColor(.primary)
-                                    Text("Créera /Applications/Droopies/\(AppSettings.currentSchoolYear)")
+                                    Text(String(format: appState.t(.willCreateSchoolYearFmt), AppSettings.currentSchoolYear))
                                         .font(.caption2)
                                         .foregroundColor(.secondary)
                                 }
 
                                 Spacer()
 
-                                Text("Recommandé")
+                                Text(appState.t(.badgeRecommended))
                                     .font(.caption2.bold())
                                     .foregroundColor(.blue)
                                     .padding(.horizontal, 8)
@@ -207,7 +208,7 @@ public struct CloudFolderPickerSheet: View {
                             Spacer()
                             ProgressView()
                                 .scaleEffect(1.2)
-                            Text("Chargement de vos dossiers \(provider.providerType.displayName)...")
+                            Text(String(format: appState.t(.loadingFoldersFmt), provider.providerType.displayName))
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
                             Spacer()
@@ -218,7 +219,7 @@ public struct CloudFolderPickerSheet: View {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 42))
                                 .foregroundColor(.orange)
-                            Text("Impossible de charger les dossiers")
+                            Text(appState.t(.cannotLoadFolders))
                                 .font(.headline)
                             Text(err)
                                 .font(.caption)
@@ -228,7 +229,7 @@ public struct CloudFolderPickerSheet: View {
                             Button {
                                 Task { await loadFolders() }
                             } label: {
-                                Label("Réessayer", systemImage: "arrow.clockwise")
+                                Label(appState.t(.actionRetry), systemImage: "arrow.clockwise")
                                     .font(.caption.bold())
                             }
                             .buttonStyle(.borderedProminent)
@@ -265,7 +266,7 @@ public struct CloudFolderPickerSheet: View {
                                     newFolderName = ""
                                     showCreateFolderDialog = true
                                 } label: {
-                                    Label("Créer un dossier ici", systemImage: "folder.badge.plus")
+                                    Label(appState.t(.createFolderHere), systemImage: "folder.badge.plus")
                                         .font(.subheadline.bold())
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -293,7 +294,7 @@ public struct CloudFolderPickerSheet: View {
                                             Text(item.name)
                                                 .font(.system(size: 15, weight: .semibold))
                                                 .foregroundColor(.primary)
-                                            Text("Appuyer pour ouvrir")
+                                            Text(appState.t(.tapToOpen))
                                                 .font(.caption2)
                                                 .foregroundColor(.secondary)
                                         }
@@ -306,7 +307,7 @@ public struct CloudFolderPickerSheet: View {
                                             onSelect(chosen)
                                             dismiss()
                                         } label: {
-                                            Text("Choisir")
+                                            Text(appState.t(.actionChoose))
                                                 .font(.caption2.bold())
                                                 .foregroundColor(.blue)
                                                 .padding(.horizontal, 10)
@@ -339,7 +340,7 @@ public struct CloudFolderPickerSheet: View {
                 // MARK: - Barre d'action inférieure (Validation de la sélection)
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Dossier actif sélectionné :")
+                        Text(appState.t(.selectedActiveFolder))
                             .font(.caption2)
                             .foregroundColor(.secondary)
 
@@ -365,7 +366,7 @@ public struct CloudFolderPickerSheet: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: isAtRoot ? "folder.badge.gearshape" : "checkmark.circle.fill")
-                            Text(isAtRoot ? "Sélectionnez un sous-dossier" : "Choisir ce dossier")
+                            Text(isAtRoot ? appState.t(.folderPickerSelectSubfolder) : appState.t(.chooseFolderAction))
                                 .font(.subheadline.bold())
                         }
                     }
@@ -376,14 +377,14 @@ public struct CloudFolderPickerSheet: View {
                 .padding(.vertical, 14)
                 .background(.ultraThinMaterial)
             }
-            .navigationTitle("Parcourir Dropbox")
+            .navigationTitle(appState.t(.browseDropbox))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .searchable(text: $searchText, prompt: "Filtrer les dossiers...")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Fermer") {
+                    Button(appState.t(.actionClose)) {
                         dismiss()
                     }
                 }
@@ -393,17 +394,17 @@ public struct CloudFolderPickerSheet: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
-                    .help("Actualiser la liste")
+                    .help(appState.t(.refreshList))
                 }
             }
-            .alert("Nouveau dossier", isPresented: $showCreateFolderDialog) {
-                TextField("Nom du dossier (ex: Devoirs 2026)", text: $newFolderName)
-                Button("Créer") {
+            .alert(appState.t(.newFolderTitle), isPresented: $showCreateFolderDialog) {
+                TextField(appState.t(.newFolderExample), text: $newFolderName)
+                Button(appState.t(.actionCreate)) {
                     createNewFolder(named: newFolderName)
                 }
-                Button("Annuler", role: .cancel) {}
+                Button(appState.t(.actionCancel), role: .cancel) {}
             } message: {
-                Text("Créez un nouveau sous-dossier dans \(cleanDisplayPath)")
+                Text(String(format: appState.t(.createSubfolderInFmt), cleanDisplayPath))
             }
             .task {
                 await loadFolders()
@@ -478,7 +479,7 @@ public struct CloudFolderPickerSheet: View {
                 await loadFolders()
             } catch {
                 await MainActor.run {
-                    self.errorMessage = "Erreur création dossier : \(error.localizedDescription)"
+                    self.errorMessage = String(format: appState.t(.folderPickerCreateErrorFmt), error.localizedDescription)
                 }
             }
         }

@@ -84,7 +84,7 @@ public struct StudentLabelsView: View {
                         VStack(spacing: 12) {
                             ProgressView()
                                 .controlSize(.large)
-                            Text("Génération de l'aperçu PDF...")
+                            Text(appState.t(.generatingPdfPreviewDots))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.secondary)
                         }
@@ -96,7 +96,7 @@ public struct StudentLabelsView: View {
                             Image(systemName: "person.2.slash")
                                 .font(.system(size: 44))
                                 .foregroundColor(.secondary.opacity(0.5))
-                            Text("Aucun élève à afficher")
+                            Text(appState.t(.noStudentToDisplay))
                                 .font(.headline)
                                 .foregroundColor(.secondary)
                         }
@@ -109,7 +109,7 @@ public struct StudentLabelsView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Fermer") {
+                    Button(appState.t(.actionClose)) {
                         dismiss()
                     }
                 }
@@ -154,7 +154,7 @@ public struct StudentLabelsView: View {
                     .foregroundColor(.blue)
                     .clipShape(Capsule())
 
-                Text("étiquette(s)")
+                Text(appState.t(.labelsUnit))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
             }
@@ -164,7 +164,7 @@ public struct StudentLabelsView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "doc.richtext")
                         .font(.caption2)
-                    Text("\(doc.pageCount) page(s) A4")
+                    Text(String(format: appState.t(.a4PagesFmt), doc.pageCount))
                         .font(.system(size: 12, weight: .medium))
                 }
                 .foregroundColor(.secondary)
@@ -209,11 +209,11 @@ public struct StudentLabelsView: View {
                 .controlSize(.small)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Synchronisation automatique des partages Cloud en cours (\(studentsMissingShare.count))...")
+                Text(String(format: appState.t(.autoSyncSharesFmt), studentsMissingShare.count))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.primary)
 
-                Text("Droopies génère automatiquement les liens Cloud nécessaires aux QR Codes...")
+                Text(appState.t(.autoSyncSharesHint))
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
             }
@@ -224,7 +224,7 @@ public struct StudentLabelsView: View {
                 Button {
                     Task { await activateMissingShares() }
                 } label: {
-                    Text("Relancer")
+                    Text(appState.t(.actionRetry))
                         .font(.system(size: 12, weight: .semibold))
                 }
                 .buttonStyle(.bordered)
@@ -273,7 +273,7 @@ public struct StudentLabelsView: View {
             let updated = try await appState.storageManager.ensureStudentFolders(students: appState.students)
             await MainActor.run {
                 appState.students = updated
-                showToast("Dossiers et liens de partage activés avec succès !")
+                showToast(appState.t(.sharesActivatedSuccess))
             }
             await renderPreviewPDF()
         } catch {
@@ -296,7 +296,7 @@ public struct StudentLabelsView: View {
             portalURL: portalURL,
             useStudentLogin: useLogin
         ) else {
-            showToast("Erreur lors de la génération du PDF.")
+            showToast(appState.t(.pdfGenerationError))
             return
         }
 

@@ -219,7 +219,7 @@ public struct MainSplitView: View {
             ),
             presenting: pendingSidebarCloudSwitch
         ) { target in
-            Button("Basculer") {
+            Button(appState.t(.actionSwitch)) {
                 let chosen = target
                 pendingSidebarCloudSwitch = nil
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
@@ -233,28 +233,28 @@ public struct MainSplitView: View {
                     )
                 }
             }
-            Button("Annuler", role: .cancel) {
+            Button(appState.t(.actionCancel), role: .cancel) {
                 pendingSidebarCloudSwitch = nil
             }
         }
         .alert(
-            "Distribuer cette évaluation ?",
+            appState.t(.distributeEvalConfirmTitle),
             isPresented: Binding(
                 get: { pendingDistributionFromStudio != nil },
                 set: { if !$0 { pendingDistributionFromStudio = nil } }
             ),
             presenting: pendingDistributionFromStudio
         ) { scan in
-            Button("Distribuer") {
+            Button(appState.t(.actionDistribute)) {
                 pendingDistributionFromStudio = nil
                 appState.activeCorrectionScan = nil
                 startDistribution(for: scan)
             }
-            Button("Annuler", role: .cancel) {
+            Button(appState.t(.actionCancel), role: .cancel) {
                 pendingDistributionFromStudio = nil
             }
         } message: { scan in
-            Text("Vous allez ouvrir l'assistant de distribution pour « \(scan.cleanTitle) ».")
+            Text(String(format: appState.t(.distributeConfirmFmt), scan.cleanTitle))
         }
         .task {
             if !appState.pendingIncomingPDFURLs.isEmpty {
@@ -309,7 +309,7 @@ public struct MainSplitView: View {
                     .contentShape(Circle())
             }
             .disabled(appState.isCSVImporting)
-            .help("Retour à la gestion des élèves")
+            .help(appState.t(.backToStudents))
         } else if activeScreen == .settings && appState.showCloudCopyWizard {
             Button {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
@@ -322,7 +322,7 @@ public struct MainSplitView: View {
                     .contentShape(Circle())
             }
             .disabled(appState.isCloudCopying)
-            .help("Retour aux réglages")
+            .help(appState.t(.backToSettings))
         } else if activeScreen != .mosaic || appState.activeCorrectionScan != nil {
             Button {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
@@ -339,7 +339,7 @@ public struct MainSplitView: View {
                     .frame(width: 32, height: 32)
                     .contentShape(Circle())
             }
-            .help("Retour aux évaluations")
+            .help(appState.t(.backToEvaluations))
         } else {
             sidebarToggleButton
         }
@@ -356,7 +356,7 @@ public struct MainSplitView: View {
                 .frame(width: 32, height: 32)
                 .contentShape(Circle())
         }
-        .help("Afficher ou masquer la barre latérale")
+        .help(appState.t(.toggleSidebarHelp))
     }
 
     // MARK: - Titre de Navigation Natif (100% HIG Apple, centré sans bulle)
@@ -367,7 +367,7 @@ public struct MainSplitView: View {
             if appState.activeCorrectionScan != nil {
                 return ""
             } else {
-                return "Évaluations (\(appState.availableScans.count))"
+                return String(format: appState.t(.navEvaluationsCountFmt), appState.availableScans.count)
             }
         case .distribution:
             return ""
@@ -443,7 +443,7 @@ public struct MainSplitView: View {
 
     private func correctionDocumentTitleMenu(activeScan: StorageManager.ScanItem) -> some View {
         Menu {
-            Section("Évaluations ouvertes (\(appState.openCorrectionScans.count))") {
+            Section(String(format: appState.t(.openEvaluationsFmt), appState.openCorrectionScans.count)) {
                 ForEach(appState.openCorrectionScans) { scan in
                     Button {
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
@@ -474,14 +474,14 @@ public struct MainSplitView: View {
                     closeCorrectionTab(currentActive)
                 }
             } label: {
-                Label("Fermer cette évaluation", systemImage: "xmark")
+                Label(appState.t(.closeThisEvaluation), systemImage: "xmark")
             }
 
             if appState.openCorrectionScans.count > 1 {
                 Button(role: .destructive) {
                     closeAllCorrectionTabs()
                 } label: {
-                    Label("Fermer toutes les évaluations", systemImage: "xmark.circle")
+                    Label(appState.t(.closeAllEvaluations), systemImage: "xmark.circle")
                 }
             }
 
@@ -496,7 +496,7 @@ public struct MainSplitView: View {
                     }
                 }
             } label: {
-                Label("Retour aux évaluations", systemImage: "doc.text")
+                Label(appState.t(.backToEvaluations), systemImage: "doc.text")
             }
         } label: {
             let activeCompleted = appState.evaluationsMetadata[activeScan.rawFileName]?.isEffectivelyCompleted == true
@@ -512,12 +512,12 @@ public struct MainSplitView: View {
             }
         }
         .id(correctionMenuIdentity)
-        .help("Menu de l'évaluation : changer de copie ou fermer")
+        .help(appState.t(.evalMenuHelp))
     }
 
     #if os(iOS)
     private func correctionDocumentSegmentedPicker(activeScan: StorageManager.ScanItem) -> some View {
-        Picker("Évaluations ouvertes", selection: Binding(
+        Picker(appState.t(.openEvaluationsTitle), selection: Binding(
             get: { activeScan.canonicalDocumentKey },
             set: { newKey in
                 if let chosen = appState.openCorrectionScans.first(where: { $0.canonicalDocumentKey == newKey }),
@@ -548,18 +548,18 @@ public struct MainSplitView: View {
                     closeCorrectionTab(currentActive)
                 }
             } label: {
-                Label("Fermer cette évaluation", systemImage: "xmark")
+                Label(appState.t(.closeThisEvaluation), systemImage: "xmark")
             }
 
             if appState.openCorrectionScans.count > 1 {
                 Button(role: .destructive) {
                     closeAllCorrectionTabs()
                 } label: {
-                    Label("Fermer toutes les évaluations", systemImage: "xmark.circle")
+                    Label(appState.t(.closeAllEvaluations), systemImage: "xmark.circle")
                 }
             }
         }
-        .help("Basculer en un tap entre les évaluations ouvertes")
+        .help(appState.t(.switchEvalHelp))
     }
     #endif
 
@@ -587,7 +587,7 @@ public struct MainSplitView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 13, weight: .semibold))
                 }
-                .help("Fermer cette évaluation")
+                .help(appState.t(.closeThisEvaluation))
             }
         } else {
             ToolbarItem(placement: .topBarLeading) {
@@ -608,7 +608,7 @@ public struct MainSplitView: View {
                     HStack(spacing: 5) {
                         ProgressView()
                             .controlSize(.small)
-                        Text("Synchro...")
+                        Text(appState.t(.syncingShort))
                             .font(.caption.weight(.medium))
                             .foregroundColor(.secondary)
                     }
@@ -622,10 +622,10 @@ public struct MainSplitView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "plus")
-                        Text("Importer")
+                        Text(appState.t(.actionImport))
                     }
                 }
-                .help("Importer un paquet de copies (PDF)")
+                .help(appState.t(.importPdfHelp))
             }
 
             if !appState.openCorrectionScans.isEmpty {
@@ -635,11 +635,11 @@ public struct MainSplitView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "pencil.and.outline")
-                            Text("Reprendre (\(appState.openCorrectionScans.count))")
+                            Text(String(format: appState.t(.resumeCountFmt), appState.openCorrectionScans.count))
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .help("Reprendre la correction des évaluations ouvertes")
+                    .help(appState.t(.resumeCorrectionHelp))
                 }
             }
         } else if activeScreen == .mosaic, let activeScan = appState.activeCorrectionScan {
@@ -648,7 +648,7 @@ public struct MainSplitView: View {
                 Button {
                     pendingDistributionFromStudio = activeScan
                 } label: {
-                    Label("Distribuer", systemImage: "paperplane.fill")
+                    Label(appState.t(.actionDistribute), systemImage: "paperplane.fill")
                 }
                 #if os(macOS)
                 .labelStyle(.titleAndIcon)
@@ -658,7 +658,7 @@ public struct MainSplitView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(isEvaluationComplete ? Color(hex: "10B981") : nil)
                 .disabled(!appState.isOnline)
-                .help(appState.isOnline ? "Distribuer cette évaluation" : "Distribution impossible hors ligne")
+                .help(appState.isOnline ? appState.t(.distributeEvalHelp) : appState.t(.distributeOfflineHelp))
             }
         } else {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -710,7 +710,7 @@ public struct MainSplitView: View {
             Image(systemName: "xmark")
                 .font(.system(size: 13, weight: .semibold))
         }
-        .help("Fermer cette évaluation")
+        .help(appState.t(.closeThisEvaluation))
     }
 
     @ViewBuilder
@@ -761,13 +761,13 @@ public struct MainSplitView: View {
                 Button(role: .destructive) {
                     closeCorrectionTab(scan)
                 } label: {
-                    Label("Fermer cette évaluation", systemImage: "xmark")
+                    Label(appState.t(.closeThisEvaluation), systemImage: "xmark")
                 }
                 if allScans.count > 1 {
                     Button(role: .destructive) {
                         closeAllCorrectionTabs()
                     } label: {
-                        Label("Fermer toutes les évaluations", systemImage: "xmark.circle")
+                        Label(appState.t(.closeAllEvaluations), systemImage: "xmark.circle")
                     }
                 }
             }
@@ -775,7 +775,7 @@ public struct MainSplitView: View {
 
         if !hiddenScans.isEmpty {
             Menu {
-                Section("Autres évaluations ouvertes (\(hiddenScans.count))") {
+                Section(String(format: appState.t(.otherOpenEvaluationsFmt), hiddenScans.count)) {
                     ForEach(hiddenScans) { scan in
                         Button {
                             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
@@ -793,13 +793,13 @@ public struct MainSplitView: View {
                 Button(role: .destructive) {
                     closeAllCorrectionTabs()
                 } label: {
-                    Label("Fermer toutes les évaluations", systemImage: "xmark.circle")
+                    Label(appState.t(.closeAllEvaluations), systemImage: "xmark.circle")
                 }
             } label: {
                 Text("+\(hiddenScans.count)")
                     .fontWeight(.semibold)
             }
-            .help("Afficher les \(hiddenScans.count) autre(s) évaluation(s) ouverte(s)")
+            .help(String(format: appState.t(.showOtherOpenEvaluationsFmt), hiddenScans.count))
         }
     }
     #endif
@@ -819,7 +819,7 @@ public struct MainSplitView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "scissors")
-                        Text("Identifier")
+                        Text(appState.t(.actionIdentify))
                         Image(systemName: "chevron.right")
                             .font(.system(size: 11, weight: .bold))
                     }
@@ -827,14 +827,14 @@ public struct MainSplitView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(Color(hex: "10B981"))
                 .disabled(!appState.canProceedDistributionStep1)
-                .help(appState.canProceedDistributionStep1 ? "Découper les copies et passer à l'identification" : "Complétez les informations requises pour continuer")
+                .help(appState.canProceedDistributionStep1 ? appState.t(.stepSplitIdentifyHelp) : appState.t(.stepCompleteInfoHelp))
             } else if appState.isOnline && appState.distributionStep == 2 {
                 Button {
                     appState.proceedDistributionStep2Trigger += 1
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "paperplane.fill")
-                        Text("Envoyer")
+                        Text(appState.t(.actionSend))
                         Image(systemName: "chevron.right")
                             .font(.system(size: 11, weight: .bold))
                     }
@@ -843,20 +843,20 @@ public struct MainSplitView: View {
                 .tint(Color(hex: "10B981"))
                 .disabled(!appState.canProceedDistributionStep2)
                 .help(appState.canProceedDistributionStep2
-                      ? "Passer à l'envoi et la distribution des copies"
-                      : "Identifiez toutes les copies et résolvez les éventuels doublons pour continuer")
+                      ? appState.t(.stepSendDistributeHelp)
+                      : appState.t(.stepResolveDuplicatesHelp))
             } else if appState.distributionStep == 3 && (appState.isOnline || appState.isDistributionCompletedStep3) {
                 Menu {
                     Button {
                         appState.triggerStep3CopyGrades += 1
                     } label: {
-                        Label("Copier les notes", systemImage: "list.number")
+                        Label(appState.t(.copyGrades), systemImage: "list.number")
                     }
 
                     Button {
                         appState.triggerStep3CopyStudentsAndGrades += 1
                     } label: {
-                        Label("Copier élèves + notes", systemImage: "tablecells")
+                        Label(appState.t(.copyStudentsAndGrades), systemImage: "tablecells")
                     }
 
                     Divider()
@@ -864,20 +864,20 @@ public struct MainSplitView: View {
                     Button {
                         appState.triggerStep3ExportCSV += 1
                     } label: {
-                        Label("Exporter en CSV…", systemImage: "doc.text")
+                        Label(appState.t(.exportCsvDots), systemImage: "doc.text")
                     }
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: appState.step3CopyFeedback != nil ? "checkmark.circle.fill" : "square.and.arrow.up")
                         #if os(macOS)
-                        Text("Exporter les notes…")
+                        Text(appState.t(.exportGradesDots))
                         #endif
                     }
                     .foregroundStyle(appState.step3CopyFeedback != nil ? Color(hex: "10B981") : .primary)
-                    .accessibilityLabel("Exporter les notes")
+                    .accessibilityLabel(appState.t(.exportGradesDots))
                 }
                 .tint(.primary)
-                .help("Copier les notes en tableau riche (Notion, Excel, Numbers) ou exporter en CSV")
+                .help(appState.t(.exportGradesHelp))
 
                 if appState.isDistributionCompletedStep3 && !appState.isDistributingStep3 {
                     Button {
@@ -892,12 +892,12 @@ public struct MainSplitView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark.circle.fill")
-                            Text("Fermer")
+                            Text(appState.t(.actionClose))
                         }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(Color(hex: "10B981"))
-                    .help("Fermer et revenir à la mosaïque des évaluations")
+                    .help(appState.t(.closeReturnMosaicHelp))
                 } else {
                     Button {
                         appState.triggerDistributeStep3 += 1
@@ -907,7 +907,7 @@ public struct MainSplitView: View {
                             #if os(macOS)
                             Text(appState.isDistributingStep3 ? "Envoi…" : "Distribuer les copies")
                             #else
-                            Text(appState.isDistributingStep3 ? "Envoi…" : "Distribuer")
+                            Text(appState.isDistributingStep3 ? appState.t(.verifyingDots) : appState.t(.actionDistribute))
                             #endif
                         }
                     }
@@ -915,8 +915,8 @@ public struct MainSplitView: View {
                     .tint(Color(hex: "10B981"))
                     .disabled(!appState.canDistributeStep3 || appState.isDistributingStep3)
                     .help(appState.isDistributingStep3
-                          ? "Distribution en cours…"
-                          : "Distribuer les copies dans les dossiers cloud des élèves")
+                          ? appState.t(.distributingDots)
+                          : appState.t(.stepDistributeToCloudHelp))
                 }
             }
 
@@ -944,18 +944,18 @@ public struct MainSplitView: View {
             Button {
                 appState.undoCorrectionTrigger += 1
             } label: {
-                Label("Annuler", systemImage: "arrow.uturn.backward")
+                Label(appState.t(.toolUndo), systemImage: "arrow.uturn.backward")
             }
             .disabled(!appState.canUndoCorrection)
-            .help("Annuler la dernière action (tracé, surlignage, tampon, texte)")
+            .help(appState.t(.undoActionHelp))
 
             Button {
                 appState.redoCorrectionTrigger += 1
             } label: {
-                Label("Rétablir", systemImage: "arrow.uturn.forward")
+                Label(appState.t(.toolRedo), systemImage: "arrow.uturn.forward")
             }
             .disabled(!appState.canRedoCorrection)
-            .help("Rétablir la dernière action")
+            .help(appState.t(.redoActionHelp))
         }
     }
 
@@ -996,10 +996,10 @@ public struct MainSplitView: View {
     }
 
     private func distributionStepperToolbar(isCompact: Bool) -> some View {
-        Picker("Étape", selection: distributionStepperBinding) {
+        Picker(appState.t(.stepLabel), selection: distributionStepperBinding) {
             Text(isCompact ? "1. Fichier" : "1. Chargement").tag(1)
-            Text(isCompact ? "2. Élèves" : "2. Identification").tag(2)
-            Text("3. Envoi").tag(3)
+            Text(isCompact ? appState.t(.stepStudentsLabel) : "2. \(appState.t(.correctionStep3))").tag(2)
+            Text(appState.t(.step3Send)).tag(3)
         }
         .pickerStyle(.segmented)
         .fixedSize()
@@ -1035,10 +1035,10 @@ public struct MainSplitView: View {
     }
 
     private var csvImportStepperToolbar: some View {
-        Picker("Étape", selection: csvImportStepperBinding) {
-            Text("1. Fichier").tag(1)
-            Text("2. Colonnes").tag(2)
-            Text("3. Élèves").tag(3)
+        Picker(appState.t(.stepLabel), selection: csvImportStepperBinding) {
+            Text(appState.t(.csvStep1)).tag(1)
+            Text(appState.t(.csvStep2)).tag(2)
+            Text(appState.t(.csvStep3)).tag(3)
         }
         .pickerStyle(.segmented)
         .fixedSize()
@@ -1053,9 +1053,9 @@ public struct MainSplitView: View {
             } label: {
                 HStack(spacing: 6) {
                     #if os(macOS)
-                    Text("Sélectionner les élèves")
+                    Text(appState.t(.selectStudents))
                     #else
-                    Text("Suivant")
+                    Text(appState.t(.actionNext))
                     #endif
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .bold))
@@ -1065,8 +1065,8 @@ public struct MainSplitView: View {
             .tint(Color(hex: "10B981"))
             .disabled(!appState.csvImportStep2Valid)
             .help(appState.csvImportStep2Valid
-                  ? "Passer à la vérification des élèves"
-                  : "Identifiez au moins le Nom et la Classe pour continuer")
+                  ? appState.t(.stepCheckStudentsHelp)
+                  : appState.t(.csvStep2Hint))
         case 3:
             Button {
                 appState.triggerCSVImportExecute += 1
@@ -1079,7 +1079,7 @@ public struct MainSplitView: View {
             .buttonStyle(.borderedProminent)
             .tint(Color(hex: "10B981"))
             .disabled(appState.csvImportSelectedCount == 0 || appState.isCSVImporting)
-            .help("Importer les élèves sélectionnés et créer leurs dossiers Cloud")
+            .help(appState.t(.importStudentsCloudHelp))
         default:
             EmptyView()
         }
@@ -1123,11 +1123,11 @@ public struct MainSplitView: View {
     }
 
     private var cloudCopyStepperToolbar: some View {
-        Picker("Étape", selection: cloudCopyStepperBinding) {
-            Text("1. Source").tag(1)
-            Text("2. Destination").tag(2)
-            Text("3. Contenu").tag(3)
-            Text("4. Copie").tag(4)
+        Picker(appState.t(.stepLabel), selection: cloudCopyStepperBinding) {
+            Text(appState.t(.migStep1)).tag(1)
+            Text(appState.t(.migStep2)).tag(2)
+            Text(appState.t(.migStep3)).tag(3)
+            Text(appState.t(.migStep4)).tag(4)
         }
         .pickerStyle(.segmented)
         .fixedSize()
@@ -1143,7 +1143,7 @@ public struct MainSplitView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text("Suivant")
+                    Text(appState.t(.actionNext))
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .bold))
                 }
@@ -1151,7 +1151,7 @@ public struct MainSplitView: View {
             .buttonStyle(.borderedProminent)
             .tint(.blue)
             .disabled(!appState.cloudCopySourceValid)
-            .help("Choisir le Cloud de destination")
+            .help(appState.t(.chooseDestCloud))
         case 2:
             Button {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
@@ -1159,7 +1159,7 @@ public struct MainSplitView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text("Suivant")
+                    Text(appState.t(.actionNext))
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .bold))
                 }
@@ -1168,23 +1168,23 @@ public struct MainSplitView: View {
             .tint(.blue)
             .disabled(!appState.cloudCopyTargetValid)
             .help(appState.cloudCopyTargetValid
-                  ? "Choisir le contenu à copier"
-                  : "Sélectionnez un Cloud de destination différent de la source")
+                  ? appState.t(.migChooseContentHelp)
+                  : appState.t(.migSelectDifferentCloudHelp))
         case 3:
             Button {
                 appState.triggerCloudCopyExecute += 1
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "doc.on.doc.fill")
-                    Text("Lancer la copie")
+                    Text(appState.t(.launchCopy))
                 }
             }
             .buttonStyle(.borderedProminent)
             .tint(Color(hex: "10B981"))
             .disabled(!appState.cloudCopyContentValid || appState.isCloudCopying)
             .help(appState.cloudCopyContentValid
-                  ? "Démarrer la copie vers la destination"
-                  : "Confirmez le remplacement des données existantes pour continuer")
+                  ? appState.t(.migStartCopyHelp)
+                  : appState.t(.migConfirmReplaceHelp))
         case 4:
             if appState.isCloudCopyCompleted {
                 Button {
@@ -1195,7 +1195,7 @@ public struct MainSplitView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark")
                             .font(.system(size: 11, weight: .bold))
-                        Text("Terminer")
+                        Text(appState.t(.actionFinish))
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -1217,11 +1217,11 @@ public struct MainSplitView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "person.badge.plus")
-                    Text("Ajouter")
+                    Text(appState.t(.actionAdd))
                 }
             }
             .disabled(!appState.isOnline)
-            .help(appState.isOnline ? "Ajouter un élève" : "Disponible en ligne uniquement")
+            .help(appState.isOnline ? appState.t(.addStudentHelp) : appState.t(.onlineOnlyHelp))
 
             Button {
                 if appState.isOnline {
@@ -1230,11 +1230,11 @@ public struct MainSplitView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.down.doc")
-                    Text("Importer")
+                    Text(appState.t(.actionImport))
                 }
             }
             .disabled(!appState.isOnline)
-            .help(appState.isOnline ? "Importer un fichier CSV" : "Disponible en ligne uniquement")
+            .help(appState.isOnline ? appState.t(.importCsvHelp) : appState.t(.onlineOnlyHelp))
         }
     }
 
@@ -1250,27 +1250,27 @@ public struct MainSplitView: View {
                 switch appState.portalSyncStatus {
                 case .generating:
                     ProgressView().controlSize(.small)
-                    Text("Génération...")
+                    Text(appState.t(.generatingDots))
                 case .upToDateOnline:
                     Image(systemName: "checkmark.circle.fill")
-                    Text("Portail à jour")
+                    Text(appState.t(.portalUpToDate))
                 case .generatedReadyToUpload:
                     Image(systemName: "arrow.up.circle.fill")
-                    Text("Mettre en ligne")
+                    Text(appState.t(.publishOnline))
                 default:
                     Image(systemName: "bolt.badge.clock.fill")
-                    Text("Générer le portail")
+                    Text(appState.t(.generatePortal))
                 }
             }
         }
         .disabled(!appState.isOnline || appState.isPortalGenerating || appState.students.isEmpty)
         .help(!appState.isOnline
-            ? "Disponible en ligne uniquement"
+            ? appState.t(.onlineOnlyHelp)
             : (appState.students.isEmpty
-               ? "Veuillez d'abord importer des élèves"
+               ? appState.t(.importStudentsFirstHelp)
                : (appState.portalSyncStatus == .generatedReadyToUpload
-                  ? "Portail généré prêt à être mis en ligne sur votre hébergeur. Cliquez pour re-générer."
-                  : "Générer et publier le portail web chiffré")))
+                  ? appState.t(.portalReadyReuploadHelp)
+                  : appState.t(.portalGeneratePublishHelp))))
     }
 
     // MARK: - 4. Sidebar Flottante en Liquid Glass (Tiroir suspendu)
@@ -1432,7 +1432,7 @@ public struct MainSplitView: View {
                 Spacer()
 
                 if !isAvailable {
-                    Text("Hors-ligne")
+                    Text(appState.t(.statusOffline))
                         .font(.system(size: 9.5, weight: .semibold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -1474,7 +1474,7 @@ public struct MainSplitView: View {
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text("ESPACE CLOUD")
+                Text(appState.t(.cloudSpaceHeader))
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(.secondary.opacity(0.8))
 
@@ -1498,7 +1498,7 @@ public struct MainSplitView: View {
                             .foregroundColor(.secondary)
                     }
                     .buttonStyle(.plain)
-                    .help("Recharger les données du Cloud")
+                    .help(appState.t(.reloadCloudData))
                 }
             }
             .padding(.horizontal, 8)
@@ -1514,7 +1514,7 @@ public struct MainSplitView: View {
                         Image(systemName: "icloud.slash")
                             .font(.system(size: 15))
                             .foregroundColor(.orange)
-                        Text("Configurer un Cloud…")
+                        Text(appState.t(.configureCloudDots))
                             .font(.system(size: 13, weight: .medium))
                             .foregroundColor(.primary)
                         Spacer()

@@ -151,11 +151,11 @@ public struct StudentsManagementView: View {
                 PasswordGenerationSheet(appState: appState, targetStudentIds: ids)
             case .teacherMemo(let ids):
                 TeacherMemoSheet(appState: appState, targetStudentIds: ids) { url in
-                    handleGeneratedPDF(url: url, title: "Mémo")
+                    handleGeneratedPDF(url: url, title: appState.t(.memoShortTitle))
                 }
             case .labels(let ids):
                 StudentLabelsView(appState: appState, targetStudentIds: ids) { url in
-                    handleGeneratedPDF(url: url, title: "Étiquettes")
+                    handleGeneratedPDF(url: url, title: appState.t(.labelsShortTitle))
                 }
             case .shareFile(let url):
                 #if os(iOS)
@@ -166,35 +166,35 @@ public struct StudentsManagementView: View {
             }
         }
         .confirmationDialog(
-            "Supprimer cet élève ?",
+            appState.t(.deleteStudentTitle),
             isPresented: $showDeleteConfirmation,
             titleVisibility: .visible
         ) {
-            Button("Supprimer", role: .destructive) {
+            Button(appState.t(.actionDelete), role: .destructive) {
                 if let s = studentToDelete {
                     Task { try? await appState.deleteStudent(s) }
                 }
             }
-            Button("Annuler", role: .cancel) {}
+            Button(appState.t(.actionCancel), role: .cancel) {}
         } message: {
             if let s = studentToDelete {
-                Text("Voulez-vous vraiment supprimer \(s.name) et son dossier Cloud ?")
+                Text(String(format: appState.t(.studentDeleteSingleConfirmFmt), s.name))
             }
         }
         .confirmationDialog(
-            "Supprimer les élèves sélectionnés ?",
+            appState.t(.deleteSelectedStudentsTitle),
             isPresented: $showBatchDeleteConfirmation,
             titleVisibility: .visible
         ) {
-            Button("Supprimer (\(selectedStudentIds.count))", role: .destructive) {
+            Button(String(format: appState.t(.deleteCountFmt), selectedStudentIds.count), role: .destructive) {
                 let toDelete = selectedStudentIds
                 selectedStudentIds.removeAll()
                 isSelectionMode = false
                 Task { try? await appState.deleteStudents(ids: toDelete) }
             }
-            Button("Annuler", role: .cancel) {}
+            Button(appState.t(.actionCancel), role: .cancel) {}
         } message: {
-            Text("Voulez-vous vraiment supprimer ces \(selectedStudentIds.count) élèves et leurs dossiers Cloud ? Cette action est irréversible.")
+            Text(String(format: appState.t(.studentDeleteMultiConfirmFmt), selectedStudentIds.count))
         }
         .task(id: appState.students) {
             await appState.autoSyncMissingFoldersAndShares()
@@ -218,7 +218,7 @@ public struct StudentsManagementView: View {
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundColor(.primary)
 
-            Text("Classes, répertoires Cloud, mots de passe et suivi des accès élèves")
+            Text(appState.t(.studentsSubtitle))
                 .font(.system(size: 13.5))
                 .foregroundColor(.secondary)
         }
@@ -234,7 +234,7 @@ public struct StudentsManagementView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(.secondary)
                     .font(.system(size: 13))
-                TextField(isCompact ? "Rechercher..." : "Rechercher un élève, classe...", text: $searchQuery)
+                TextField(isCompact ? appState.t(.searchPlaceholderShort) : appState.t(.searchStudentsPlaceholder), text: $searchQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                 if !searchQuery.isEmpty {
@@ -265,7 +265,7 @@ public struct StudentsManagementView: View {
                         selectedClassFilter = "Toutes"
                     } label: {
                         HStack {
-                            Text("Toutes les classes (\(appState.students.count))")
+                            Text(String(format: appState.t(.allClassesStudentsFmt), appState.students.count))
                             if selectedClassFilter == "Toutes" {
                                 Image(systemName: "checkmark")
                             }
@@ -279,7 +279,7 @@ public struct StudentsManagementView: View {
                             selectedClassFilter = group.name
                         } label: {
                             HStack {
-                                Text("\(group.name) (\(group.students.count) élèves)")
+                                Text(String(format: appState.t(.classStudentsCountFmt), group.name, group.students.count))
                                 if selectedClassFilter == group.name {
                                     Image(systemName: "checkmark")
                                 }
@@ -293,7 +293,7 @@ public struct StudentsManagementView: View {
                             .foregroundColor(.blue)
 
                         let currentCount = selectedClassFilter == "Toutes" ? appState.students.count : (appState.classes.first(where: { $0.name == selectedClassFilter })?.students.count ?? 0)
-                        Text(selectedClassFilter == "Toutes" ? "Toutes les classes" : "Classe : \(selectedClassFilter)")
+                        Text(selectedClassFilter == "Toutes" ? appState.t(.filterAllClasses) : String(format: appState.t(.classFilterFmt), selectedClassFilter))
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundColor(.primary)
 
@@ -318,7 +318,7 @@ public struct StudentsManagementView: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        classFilterChip(title: "Toutes", count: appState.students.count)
+                        classFilterChip(title: appState.t(.filterAll), filterValue: "Toutes", count: appState.students.count)
 
                         ForEach(appState.classes) { group in
                             classFilterChip(title: group.name, count: group.students.count)
@@ -336,7 +336,7 @@ public struct StudentsManagementView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "bolt.slash.fill")
                             .font(.system(size: 11, weight: .bold))
-                        Text("Lecture seule")
+                        Text(appState.t(.readOnlyBadge))
                             .font(.system(size: 11, weight: .bold))
                     }
                     .padding(.horizontal, 10)
@@ -355,7 +355,7 @@ public struct StudentsManagementView: View {
                             }
                         }
                     } label: {
-                        Text(allFilteredAreSelected ? "Tout désélectionner" : "Tout sélectionner")
+                        Text(allFilteredAreSelected ? appState.t(.deselectAllAction) : appState.t(.selectAllAction))
                             .font(.system(size: 12, weight: .bold))
                             .foregroundColor(.blue)
                             .padding(.horizontal, 8)
@@ -373,7 +373,7 @@ public struct StudentsManagementView: View {
                         HStack(spacing: 5) {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 12, weight: .bold))
-                            Text("Terminé")
+                            Text(appState.t(.actionDone))
                                 .font(.system(size: 12, weight: .semibold))
                         }
                         .padding(.horizontal, 10)
@@ -390,7 +390,7 @@ public struct StudentsManagementView: View {
                         HStack(spacing: 5) {
                             Image(systemName: "checklist")
                                 .font(.system(size: 12, weight: .semibold))
-                            Text("Sélectionner")
+                            Text(appState.t(.actionSelect))
                                 .font(.system(size: 12, weight: .semibold))
                         }
                         .padding(.horizontal, 11)
@@ -404,10 +404,11 @@ public struct StudentsManagementView: View {
     }
 
     @ViewBuilder
-    private func classFilterChip(title: String, count: Int) -> some View {
-        let isSelected = selectedClassFilter == title
+    private func classFilterChip(title: String, filterValue: String? = nil, count: Int) -> some View {
+        let targetValue = filterValue ?? title
+        let isSelected = selectedClassFilter == targetValue
         Button {
-            selectedClassFilter = title
+            selectedClassFilter = targetValue
         } label: {
             HStack(spacing: 6) {
                 Text(title)
@@ -448,27 +449,27 @@ public struct StudentsManagementView: View {
                                 .gridColumnAlignment(.center)
                         }
 
-                        Text("Classe")
+                        Text(appState.t(.colClass))
                             .fixedSize(horizontal: true, vertical: false)
                             .gridColumnAlignment(.center)
 
-                        Text("Nom & Prénom")
+                        Text(appState.t(.colFullName))
                             .lineLimit(1)
                             .frame(minWidth: 95, maxWidth: .infinity, alignment: .leading)
 
                         if showGender {
-                            Text("Sexe")
+                            Text(appState.t(.colGender))
                                 .fixedSize(horizontal: true, vertical: false)
                                 .gridColumnAlignment(.center)
                         }
 
-                        Text("Identifiant")
+                        Text(appState.t(.colLogin))
                             .fixedSize(horizontal: true, vertical: false)
 
-                        Text("Mot de passe")
+                        Text(appState.t(.colPassword))
                             .fixedSize(horizontal: true, vertical: false)
 
-                        Text("Cloud")
+                        Text(appState.t(.colCloud))
                             .fixedSize(horizontal: true, vertical: false)
                             .gridColumnAlignment(.center)
 
@@ -512,11 +513,11 @@ public struct StudentsManagementView: View {
                 .font(.system(size: 40))
                 .foregroundColor(.secondary.opacity(0.5))
 
-            Text("Aucun élève trouvé")
+            Text(appState.t(.noStudentFound))
                 .font(.headline)
                 .foregroundColor(.secondary)
 
-            Text("Ajoutez des élèves manuellement ou importez un fichier CSV pour démarrer.")
+            Text(appState.t(.noStudentFoundHint))
                 .font(.caption)
                 .foregroundColor(.secondary)
         }
@@ -594,7 +595,7 @@ public struct StudentsManagementView: View {
                         copyToClipboard(student.urlDropbox)
                     }
                 } label: {
-                    Label("Copier l'URL", systemImage: "doc.on.doc")
+                    Label(appState.t(.copyUrl), systemImage: "doc.on.doc")
                 }
                 .disabled(student.urlDropbox.isEmpty)
 
@@ -603,7 +604,7 @@ public struct StudentsManagementView: View {
                         activeSheet = .editStudent(student)
                     }
                 } label: {
-                    Label("Modifier", systemImage: "pencil")
+                    Label(appState.t(.actionEdit), systemImage: "pencil")
                 }
                 .disabled(!appState.isOnline)
 
@@ -615,7 +616,7 @@ public struct StudentsManagementView: View {
                         showDeleteConfirmation = true
                     }
                 } label: {
-                    Label("Supprimer", systemImage: "trash")
+                    Label(appState.t(.actionDelete), systemImage: "trash")
                 }
                 .disabled(!appState.isOnline)
             } label: {
@@ -654,7 +655,7 @@ public struct StudentsManagementView: View {
                     .clipShape(Capsule())
 
                 if !isCompact {
-                    Text("sélectionné(s)")
+                    Text(appState.t(.selectedCountSuffix))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.white)
                 }
@@ -693,7 +694,7 @@ public struct StudentsManagementView: View {
             Button {
                 activeSheet = .teacherMemo(selectedStudentIds)
             } label: {
-                Label(isCompact ? "Mémo" : "Mémo enseignant", systemImage: "doc.text.fill")
+                Label(isCompact ? appState.t(.memoShortTitle) : appState.t(.teacherMemoTitle), systemImage: "doc.text.fill")
                     .font(.system(size: 12, weight: .semibold))
             }
             .buttonStyle(.bordered)
@@ -770,7 +771,7 @@ public struct StudentsManagementView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundColor(.green)
                         .font(.system(size: 10))
-                    Text("Prêt (\(copies))")
+                    Text(String(format: appState.t(.readyCopiesFmt), copies))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(.green)
                 }
@@ -782,7 +783,7 @@ public struct StudentsManagementView: View {
                 HStack(spacing: 4) {
                     ProgressView()
                         .controlSize(.mini)
-                    Text("Lien...")
+                    Text(appState.t(.linkShortDots))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.blue)
                 }
@@ -795,7 +796,7 @@ public struct StudentsManagementView: View {
             HStack(spacing: 4) {
                 ProgressView()
                     .controlSize(.mini)
-                Text("Vérif...")
+                Text(appState.t(.verifShort))
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
             }
@@ -807,7 +808,7 @@ public struct StudentsManagementView: View {
             HStack(spacing: 4) {
                 ProgressView()
                     .controlSize(.mini)
-                Text("Création...")
+                Text(appState.t(.creatingDots))
                     .font(.system(size: 10, weight: .medium))
                     .foregroundColor(.blue)
             }
@@ -828,7 +829,7 @@ public struct StudentsManagementView: View {
         UIPasteboard.general.string = text
         #endif
 
-        showToast("URL de partage copiée dans le presse-papiers")
+        showToast(appState.t(.shareUrlCopiedToast))
     }
 
     private func showToast(_ msg: String) {
@@ -898,12 +899,12 @@ public struct StudentsManagementView: View {
 
                 await MainActor.run {
                     self.isExportingCSV = false
-                    showToast("Export enregistré dans le Cloud (Exports/\(filename))")
+                    showToast(String(format: appState.t(.exportSavedCloudFmt), filename))
                 }
             } catch {
                 await MainActor.run {
                     self.isExportingCSV = false
-                    showToast("Erreur lors de l'export Cloud : \(error.localizedDescription)")
+                    showToast(String(format: appState.t(.exportCloudErrorFmt), error.localizedDescription))
                 }
             }
         }
@@ -938,12 +939,12 @@ public struct StudentsManagementView: View {
     private func handleGeneratedPDF(url: URL, title: String) {
         #if os(macOS)
         NSWorkspace.shared.open(url)
-        showToast("\(title) enregistré dans Exports/ et ouvert avec succès !")
+        showToast(String(format: appState.t(.pdfSavedAndOpenedFmt), title))
         #elseif os(iOS)
         // Laisser 0.35s à la modale de génération pour se fermer complètement avant d'ouvrir la feuille de partage/impression
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             self.activeSheet = .shareFile(url)
-            showToast("\(title) enregistré dans Exports/")
+            showToast(String(format: appState.t(.pdfSavedInExportsFmt), title))
         }
         #endif
     }

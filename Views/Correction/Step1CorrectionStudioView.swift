@@ -42,6 +42,15 @@ public enum EvaluationStatusFilter: String, CaseIterable, Identifiable {
     case completed = "Corrigées"
 
     public var id: String { rawValue }
+
+    func localizedTitle(_ appState: AppState) -> String {
+        switch self {
+        case .all: return appState.t(.filterAll)
+        case .pending: return appState.t(.filterStatusPending)
+        case .inProgress: return appState.t(.filterStatusInProgress)
+        case .completed: return appState.t(.filterStatusCompleted)
+        }
+    }
 }
 
 private struct StudioColorOption: Identifiable {
@@ -532,7 +541,7 @@ public struct Step1CorrectionStudioView: View {
                     VStack(spacing: 14) {
                         ProgressView()
                             .controlSize(.large)
-                        Text("Chargement de la copie...")
+                        Text(appState.t(.loadingCopyDots))
                             .font(.system(size: 14, weight: .medium))
                             .foregroundColor(.secondary)
                     }
@@ -556,11 +565,11 @@ public struct Step1CorrectionStudioView: View {
                         .tint(.blue)
 
                     VStack(spacing: 4) {
-                        Text("Chargement de la copie...")
+                        Text(appState.t(.loadingCopyDots))
                             .font(.system(size: 14.5, weight: .bold, design: .rounded))
                             .foregroundColor(.primary)
 
-                        Text("Préparation du document et des annotations")
+                        Text(appState.t(.preparingDocAnnotations))
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -712,46 +721,46 @@ public struct Step1CorrectionStudioView: View {
             case .success(let urls):
                 handleImportedPDFs(urls)
             case .failure(let error):
-                appState.errorMessage = "Erreur d'importation : \(error.localizedDescription)"
+                appState.errorMessage = String(format: appState.t(.importErrorFmt), error.localizedDescription)
             }
         }
         .alert(
-            "Réinitialiser la progression ?",
+            appState.t(.resetProgressTitle),
             isPresented: Binding(
                 get: { scanPendingReset != nil },
                 set: { if !$0 { scanPendingReset = nil } }
             ),
             presenting: scanPendingReset
         ) { scan in
-            Button("Réinitialiser", role: .destructive) {
+            Button(appState.t(.actionReset), role: .destructive) {
                 let target = scan
                 scanPendingReset = nil
                 appState.resetEvaluationProgress(for: target.rawFileName)
             }
-            Button("Annuler", role: .cancel) {
+            Button(appState.t(.actionCancel), role: .cancel) {
                 scanPendingReset = nil
             }
         } message: { scan in
-            Text("Voulez-vous remettre à zéro la progression de correction pour « \(scan.cleanTitle) » ?")
+            Text(String(format: appState.t(.resetProgressConfirmFmt), scan.cleanTitle))
         }
         .alert(
-            "Distribuer cette évaluation ?",
+            appState.t(.actionDistribute),
             isPresented: Binding(
                 get: { scanPendingDistribution != nil },
                 set: { if !$0 { scanPendingDistribution = nil } }
             ),
             presenting: scanPendingDistribution
         ) { scan in
-            Button("Distribuer") {
+            Button(appState.t(.actionDistribute)) {
                 let target = scan
                 scanPendingDistribution = nil
                 onDistributeScan?(target)
             }
-            Button("Annuler", role: .cancel) {
+            Button(appState.t(.actionCancel), role: .cancel) {
                 scanPendingDistribution = nil
             }
         } message: { scan in
-            Text("Voulez-vous passer à la distribution des copies pour « \(scan.cleanTitle) » ?")
+            Text(String(format: appState.t(.distributePromptFmt), scan.cleanTitle))
         }
     }
 
@@ -777,10 +786,10 @@ public struct Step1CorrectionStudioView: View {
                             Image(systemName: "doc.badge.plus")
                                 .font(.system(size: 44))
                                 .foregroundColor(.secondary)
-                            Text("Aucune évaluation disponible")
+                            Text(appState.t(.noEvalAvailableTitle))
                                 .font(.title3.bold())
                                 .foregroundColor(.primary)
-                            Text("Importez un document PDF de copies ou synchronisez votre dossier Cloud.")
+                            Text(appState.t(.noEvalAvailableSubtitle))
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
                         }
@@ -791,14 +800,14 @@ public struct Step1CorrectionStudioView: View {
                             Image(systemName: "line.3.horizontal.decrease.circle")
                                 .font(.system(size: 40))
                                 .foregroundColor(.secondary.opacity(0.4))
-                            Text("Aucune évaluation trouvée")
+                            Text(appState.t(.noEvalFoundTitle))
                                 .font(.headline)
                                 .foregroundColor(.primary)
-                            Text("Aucun devoir ne correspond à votre recherche ou aux filtres sélectionnés.")
+                            Text(appState.t(.noEvalFoundSubtitle))
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
 
-                            Button("Réinitialiser les filtres") {
+                            Button(appState.t(.resetFilters)) {
                                 searchQuery = ""
                                 selectedClassFilter = "Toutes"
                                 selectedStatusFilter = .all
@@ -854,7 +863,7 @@ public struct Step1CorrectionStudioView: View {
                             Image(systemName: "arrow.down.doc.fill")
                                 .font(.system(size: 36, weight: .semibold))
                                 .foregroundColor(.blue)
-                            Text("Déposez vos copies PDF ici pour les importer")
+                            Text(appState.t(.dropPdfHint))
                                 .font(.headline.bold())
                                 .foregroundColor(.primary)
                         }
@@ -880,7 +889,7 @@ public struct Step1CorrectionStudioView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(.secondary)
                     .font(.system(size: 13))
-                TextField(isCompact ? "Rechercher..." : "Rechercher une évaluation...", text: $searchQuery)
+                TextField(isCompact ? appState.t(.searchPlaceholderShort) : appState.t(.searchEvaluationsPlaceholder), text: $searchQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                 if !searchQuery.isEmpty {
@@ -911,7 +920,7 @@ public struct Step1CorrectionStudioView: View {
                         selectedClassFilter = "Toutes"
                     } label: {
                         HStack {
-                            Text("Toutes les classes (\(availableScans.count))")
+                            Text(String(format: appState.t(.allClassesCountFmt), availableScans.count))
                             if selectedClassFilter == "Toutes" {
                                 Image(systemName: "checkmark")
                             }
@@ -940,7 +949,7 @@ public struct Step1CorrectionStudioView: View {
                             .foregroundColor(.blue)
 
                         let currentCount = selectedClassFilter == "Toutes" ? availableScans.count : countForClass(selectedClassFilter)
-                        Text(selectedClassFilter == "Toutes" ? "Toutes les classes" : "Classe : \(selectedClassFilter)")
+                        Text(selectedClassFilter == "Toutes" ? appState.t(.filterAllClasses) : String(format: appState.t(.classFilterFmt), selectedClassFilter))
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundColor(.primary)
 
@@ -965,7 +974,7 @@ public struct Step1CorrectionStudioView: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        classFilterChip(title: "Toutes", count: availableScans.count)
+                        classFilterChip(title: appState.t(.filterAll), filterValue: "Toutes", count: availableScans.count)
 
                         ForEach(appState.classes) { group in
                             classFilterChip(title: group.name, count: countForClass(group.name))
@@ -978,9 +987,9 @@ public struct Step1CorrectionStudioView: View {
             Spacer(minLength: 4)
 
             // MARK: - 3. Filtre de Statut (Style A : Picker Segmenté HIG)
-            Picker("Statut", selection: $selectedStatusFilter) {
+            Picker(appState.t(.statusLabel), selection: $selectedStatusFilter) {
                 ForEach(EvaluationStatusFilter.allCases) { status in
-                    Text(status.rawValue).tag(status)
+                    Text(status.localizedTitle(appState)).tag(status)
                 }
             }
             .pickerStyle(.segmented)
@@ -990,10 +999,11 @@ public struct Step1CorrectionStudioView: View {
     }
 
     @ViewBuilder
-    private func classFilterChip(title: String, count: Int) -> some View {
-        let isSelected = selectedClassFilter == title
+    private func classFilterChip(title: String, filterValue: String? = nil, count: Int) -> some View {
+        let targetValue = filterValue ?? title
+        let isSelected = selectedClassFilter == targetValue
         Button {
-            selectedClassFilter = title
+            selectedClassFilter = targetValue
         } label: {
             HStack(spacing: 6) {
                 Text(title)
@@ -1095,7 +1105,8 @@ public struct Step1CorrectionStudioView: View {
                     viewportSize: canvasGeo.size,
                     stickerDataLoader: { stamp in
                         appState.storageManager.stickerImageData(for: stamp)
-                    }
+                    },
+                    language: appState.settings.language
                 )
             }
             .ignoresSafeArea(edges: [.horizontal, .bottom])
@@ -1293,7 +1304,7 @@ public struct Step1CorrectionStudioView: View {
                             .frame(width: 32, height: 32)
                     }
                     .buttonStyle(.plain)
-                    .help("Stylet")
+                    .help(appState.t(.toolPen))
 
                     if activeTool == .pencil {
                         Button {
@@ -1309,7 +1320,7 @@ public struct Step1CorrectionStudioView: View {
                                 .shadow(color: activeColor.opacity(0.4), radius: 2.5, y: 1)
                         }
                         .buttonStyle(.plain)
-                        .help("Couleur et épaisseur du stylet")
+                        .help(appState.t(.toolPenHelp))
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                         .popover(isPresented: $isPencilPopoverPresented, arrowEdge: isDockOnRight ? .trailing : .leading) {
                             pencilPopoverContent
@@ -1336,7 +1347,7 @@ public struct Step1CorrectionStudioView: View {
                             .frame(width: 32, height: 32)
                     }
                     .buttonStyle(.plain)
-                    .help("Surligneur fluo")
+                    .help(appState.t(.toolHighlighter))
 
                     if activeTool == .highlighter {
                         Button {
@@ -1352,7 +1363,7 @@ public struct Step1CorrectionStudioView: View {
                                 .shadow(color: fluoColors[highlighterColorIndex].color.opacity(0.45), radius: 2.5, y: 1)
                         }
                         .buttonStyle(.plain)
-                        .help("Couleur et largeur du surligneur")
+                        .help(appState.t(.toolHighlighterHelp))
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                         .popover(isPresented: $isHighlighterPopoverPresented, arrowEdge: isDockOnRight ? .trailing : .leading) {
                             highlighterPopoverContent
@@ -1379,7 +1390,7 @@ public struct Step1CorrectionStudioView: View {
                             .frame(width: 32, height: 32)
                     }
                     .buttonStyle(.plain)
-                    .help("Gomme / Effaceur")
+                    .help(appState.t(.toolEraser))
 
                     if activeTool == .eraser {
                         let dotSize: CGFloat = 5 + CGFloat(eraserWidthIndex) * 1.75
@@ -1401,7 +1412,7 @@ public struct Step1CorrectionStudioView: View {
                             .shadow(color: Color.black.opacity(0.12), radius: 2, y: 1)
                         }
                         .buttonStyle(.plain)
-                        .help("Taille de la gomme (20 à 70 pt)")
+                        .help(appState.t(.toolEraserHelp))
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                         .popover(isPresented: $isEraserPopoverPresented, arrowEdge: isDockOnRight ? .trailing : .leading) {
                             eraserPopoverContent
@@ -1438,7 +1449,7 @@ public struct Step1CorrectionStudioView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .help("Ajouter une annotation texte")
+                .help(appState.t(.toolTextHelp))
                 .popover(isPresented: $isTextPopoverPresented, arrowEdge: isDockOnRight ? .trailing : .leading) {
                     textPopoverContent
                 }
@@ -1458,7 +1469,7 @@ public struct Step1CorrectionStudioView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .help("Tampons d'évaluation")
+                .help(appState.t(.toolStampsHelp))
                 .popover(isPresented: $isStampPopoverPresented, arrowEdge: isDockOnRight ? .trailing : .leading) {
                     stampPopoverContent
                 }
@@ -1480,7 +1491,7 @@ public struct Step1CorrectionStudioView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .help("Stickers PNG")
+                .help(appState.t(.toolStickersHelp))
                 .popover(isPresented: $isStickerPopoverPresented, arrowEdge: isDockOnRight ? .trailing : .leading) {
                     stickerPopoverContent
                 }
@@ -1501,7 +1512,7 @@ public struct Step1CorrectionStudioView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!appState.canUndoCorrection)
-                .help("Annuler")
+                .help(appState.t(.toolUndo))
 
                 // 7. Rétablir (Redo)
                 Button {
@@ -1515,7 +1526,7 @@ public struct Step1CorrectionStudioView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!appState.canRedoCorrection)
-                .help("Rétablir")
+                .help(appState.t(.toolRedo))
             }
             .animation(.spring(response: 0.25, dampingFraction: 0.82), value: activeTool)
             .padding(.horizontal, 6)
@@ -1567,14 +1578,14 @@ public struct Step1CorrectionStudioView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(isDockOnRight ? "Déplacer la barre d'outils à gauche" : "Déplacer la barre d'outils à droite (pour gauchers)")
+        .help(isDockOnRight ? appState.t(.toolDockLeft) : appState.t(.toolDockRight))
     }
 
     // MARK: - Popovers pour chacun des outils
 
     private var pencilPopoverContent: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Couleur du stylet")
+            Text(appState.t(.penColorTitle))
                 .font(.system(size: 13, weight: .semibold))
 
             HStack(spacing: 10) {
@@ -1606,7 +1617,7 @@ public struct Step1CorrectionStudioView: View {
             Divider()
 
             HStack {
-                Text("Épaisseur :")
+                Text(appState.t(.thicknessLabel))
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Text(pencilStops[pencilWidthIndex].label)
@@ -1625,11 +1636,11 @@ public struct Step1CorrectionStudioView: View {
             .tint(activeColor)
 
             HStack {
-                Text("Très fin (1.5pt)")
+                Text(appState.t(.veryThin15))
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
                 Spacer()
-                Text("Très épais (12pt)")
+                Text(appState.t(.veryThick12))
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
             }
@@ -1637,7 +1648,7 @@ public struct Step1CorrectionStudioView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Aperçu du trait")
+                Text(appState.t(.strokePreview))
                     .font(.caption)
                     .foregroundColor(.secondary)
 
@@ -1657,12 +1668,12 @@ public struct Step1CorrectionStudioView: View {
     }
 
     private var highlighterPopoverContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Couleur fluo")
+        let activeFluo = fluoColors[highlighterColorIndex].color
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(appState.t(.highlighterColorTitle))
                 .font(.system(size: 13, weight: .semibold))
 
-            HStack(spacing: 12) {
-                #if canImport(UIKit)
+            HStack(spacing: 10) {
                 ForEach(0..<fluoColors.count, id: \.self) { idx in
                     let opt = fluoColors[idx]
                     Button {
@@ -1671,15 +1682,15 @@ public struct Step1CorrectionStudioView: View {
                         ZStack {
                             Circle()
                                 .fill(opt.color)
-                                .frame(width: 32, height: 32)
-                                .shadow(color: opt.color.opacity(0.4), radius: 3, y: 1)
+                                .frame(width: 30, height: 30)
+                                .shadow(color: opt.color.opacity(0.35), radius: 2.5, y: 1)
 
                             if highlighterColorIndex == idx {
                                 Circle()
-                                    .strokeBorder(Color.primary, lineWidth: 2)
-                                    .frame(width: 32, height: 32)
+                                    .strokeBorder(Color.white, lineWidth: 2.5)
+                                    .frame(width: 30, height: 30)
                                 Image(systemName: "checkmark")
-                                    .font(.system(size: 12, weight: .bold))
+                                    .font(.system(size: 11, weight: .bold))
                                     .foregroundColor(.primary)
                             }
                         }
@@ -1687,18 +1698,17 @@ public struct Step1CorrectionStudioView: View {
                     .buttonStyle(.plain)
                     .help(opt.name)
                 }
-                #endif
             }
 
             Divider()
 
             HStack {
-                Text("Largeur :")
+                Text(appState.t(.thicknessLabel))
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Text(highlighterLabels[highlighterWidthIndex])
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(.yellow)
+                    .foregroundColor(activeFluo)
             }
 
             Slider(
@@ -1709,17 +1719,45 @@ public struct Step1CorrectionStudioView: View {
                 in: 0...2,
                 step: 1
             )
-            .tint(.yellow)
+            .tint(activeFluo)
+
+            HStack {
+                Text(appState.t(.thin12))
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                Spacer()
+                Text(appState.t(.wide32))
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(appState.t(.strokePreview))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.primary.opacity(0.04))
+                        .frame(height: 44)
+
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(activeFluo.opacity(0.60))
+                        .frame(width: 140, height: highlighterWidths[highlighterWidthIndex])
+                }
+            }
         }
         .padding(14)
-        .frame(width: 250)
+        .frame(width: 265)
     }
 
     private var textPopoverContent: some View {
         let trimmedInput = textAlertInput.trimmingCharacters(in: .whitespacesAndNewlines)
 
         return VStack(alignment: .leading, spacing: 12) {
-            Text(editingTextId == nil ? "Nouvelle annotation texte" : "Modifier l'annotation")
+            Text(editingTextId == nil ? appState.t(.textNewTitle) : appState.t(.textEditTitle))
                 .font(.system(size: 13.5, weight: .bold))
 
             ZStack(alignment: .topLeading) {
@@ -1738,7 +1776,7 @@ public struct Step1CorrectionStudioView: View {
                     )
 
                 if textAlertInput.isEmpty {
-                    Text("Votre remarque ou note...")
+                    Text(appState.t(.textPlaceholder))
                         .font(.system(size: 13))
                         .foregroundColor(.secondary.opacity(0.6))
                         .padding(.horizontal, 11)
@@ -1748,10 +1786,10 @@ public struct Step1CorrectionStudioView: View {
             }
 
             HStack {
-                Text("Police")
+                Text(appState.t(.textFontLabel))
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Picker("Police", selection: $activeTextFontName) {
+                Picker(appState.t(.textFontLabel), selection: $activeTextFontName) {
                     ForEach(AnnotationFontOption.allFonts) { fontOpt in
                         Text(fontOpt.displayName)
                             .tag(fontOpt.id)
@@ -1788,7 +1826,7 @@ public struct Step1CorrectionStudioView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("Taille :")
+                    Text(appState.t(.textSizeLabel))
                         .font(.system(size: 12.5, weight: .semibold))
                     Spacer()
                     Text("\(textStops[textFontSizeIndex].label) (\(Int(textStops[textFontSizeIndex].size))pt)")
@@ -1825,7 +1863,7 @@ public struct Step1CorrectionStudioView: View {
 
             HStack(spacing: 8) {
                 if editingTextId != nil {
-                    Button("Annuler") {
+                    Button(appState.t(.actionCancel)) {
                         textAlertInput = ""
                         editingTextId = nil
                         isTextPopoverPresented = false
@@ -1846,7 +1884,7 @@ public struct Step1CorrectionStudioView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: editingTextId == nil ? "plus.circle.fill" : "checkmark.circle.fill")
-                        Text(editingTextId == nil ? "Ajouter" : "Valider")
+                        Text(editingTextId == nil ? appState.t(.actionAdd) : appState.t(.actionValidate))
                     }
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.white)
@@ -1866,11 +1904,11 @@ public struct Step1CorrectionStudioView: View {
     private var stampPopoverContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Tampons")
+                Text(appState.t(.stampsTitle))
                     .font(.system(size: 13.5, weight: .bold))
 
                 if !favoriteTextStamps.isEmpty {
-                    Text("FAVORIS")
+                    Text(appState.t(.favoritesHeader))
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(.secondary)
 
@@ -1890,7 +1928,7 @@ public struct Step1CorrectionStudioView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "plus.circle.fill")
-                        Text("Créer un nouveau tampon")
+                        Text(appState.t(.createNewStamp))
                     }
                     .font(.system(size: 12.5, weight: .semibold))
                     .frame(maxWidth: .infinity)
@@ -1907,7 +1945,7 @@ public struct Step1CorrectionStudioView: View {
     private var stickerPopoverContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Stickers PNG")
+                Text(appState.t(.stickersTitle))
                     .font(.system(size: 13.5, weight: .bold))
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 8)], spacing: 8) {
@@ -1931,7 +1969,7 @@ public struct Step1CorrectionStudioView: View {
                                 Button(role: .destructive) {
                                     deleteImportedSticker(sticker)
                                 } label: {
-                                    Label("Supprimer ce sticker", systemImage: "trash")
+                                    Label(appState.t(.deleteThisSticker), systemImage: "trash")
                                 }
                             }
                         }
@@ -1944,7 +1982,7 @@ public struct Step1CorrectionStudioView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "photo.badge.plus")
-                        Text("Importer un Sticker (PNG)")
+                        Text(appState.t(.importStickerPng))
                     }
                     .font(.system(size: 12.5, weight: .semibold))
                     .frame(maxWidth: .infinity)
@@ -1989,7 +2027,7 @@ public struct Step1CorrectionStudioView: View {
                 toggleFavoriteStamp(stamp)
             } label: {
                 Label(
-                    stamp.isFavorite == true ? "Retirer des favoris" : "Ajouter aux favoris",
+                    stamp.isFavorite == true ? appState.t(.removeFromFavorites) : appState.t(.addToFavorites),
                     systemImage: stamp.isFavorite == true ? "star.slash" : "star.fill"
                 )
             }
@@ -1999,13 +2037,13 @@ public struct Step1CorrectionStudioView: View {
                 editingStamp = stamp
                 isStampEditorPresented = true
             } label: {
-                Label("Modifier", systemImage: "pencil")
+                Label(appState.t(.actionEdit), systemImage: "pencil")
             }
 
             Button(role: .destructive) {
                 deleteCustomStamp(stamp)
             } label: {
-                Label("Supprimer", systemImage: "trash")
+                Label(appState.t(.actionDelete), systemImage: "trash")
             }
         }
 
@@ -2031,7 +2069,7 @@ public struct Step1CorrectionStudioView: View {
     private var eraserPopoverContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Gomme :")
+                Text(appState.t(.eraserLabel))
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Text("\(eraserStops[eraserWidthIndex].label) (\(Int(eraserStops[eraserWidthIndex].width))pt)")
@@ -2050,11 +2088,11 @@ public struct Step1CorrectionStudioView: View {
             .tint(.red)
 
             HStack {
-                Text("Fin (20pt)")
+                Text(appState.t(.thin20))
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
                 Spacer()
-                Text("Très large (70pt)")
+                Text(appState.t(.veryWide70))
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
             }
@@ -2062,7 +2100,7 @@ public struct Step1CorrectionStudioView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Aperçu diamètre")
+                Text(appState.t(.diameterPreview))
                     .font(.caption)
                     .foregroundColor(.secondary)
 
@@ -2249,7 +2287,7 @@ public struct Step1CorrectionStudioView: View {
             .buttonStyle(.plain)
             .disabled(currentPageIndex <= 0 || isScrubbingPages)
             .opacity(currentPageIndex <= 0 ? 0.30 : 0.90)
-            .help("Page précédente (←)")
+            .help(appState.t(.prevPageHelp))
 
             GeometryReader { trackGeo in
                 let metrics = ScrubberTrackMetrics(
@@ -2353,7 +2391,7 @@ public struct Step1CorrectionStudioView: View {
             .buttonStyle(.plain)
             .disabled(currentPageIndex >= pageCount - 1 || isScrubbingPages)
             .opacity(currentPageIndex >= pageCount - 1 ? 0.30 : 0.90)
-            .help("Page suivante (→)")
+            .help(appState.t(.nextPageHelp))
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
@@ -2419,12 +2457,12 @@ public struct Step1CorrectionStudioView: View {
                             .shadow(color: .black.opacity(0.28), radius: 22, y: 10)
 
                         HStack(spacing: 8) {
-                            Text("Page \(pageIndex + 1) / \(pageCount)")
+                            Text(String(format: appState.t(.pageOfFmt), pageIndex + 1, pageCount))
                                 .font(.system(size: 14, weight: .bold, design: .monospaced))
                                 .foregroundColor(.primary)
 
                             if isPageAnnotated {
-                                Text("Annotée")
+                                Text(appState.t(.badgeAnnotated))
                                     .font(.system(size: 11, weight: .bold))
                                     .foregroundColor(.white)
                                     .padding(.horizontal, 8)
@@ -2467,7 +2505,7 @@ public struct Step1CorrectionStudioView: View {
             .buttonStyle(.plain)
             .disabled(canvasZoomScale >= 3.98)
             .opacity(canvasZoomScale >= 3.98 ? 0.35 : 1.0)
-            .help("Zoom avant (⌘+)")
+            .help(appState.t(.zoomInHelp))
 
             Divider()
                 .frame(width: 26)
@@ -2484,7 +2522,7 @@ public struct Step1CorrectionStudioView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Réinitialiser le zoom à 100 % (⌘0)")
+            .help(appState.t(.zoomResetHelp))
 
             Divider()
                 .frame(width: 26)
@@ -2504,7 +2542,7 @@ public struct Step1CorrectionStudioView: View {
             .buttonStyle(.plain)
             .disabled(canvasZoomScale <= 1.02)
             .opacity(canvasZoomScale <= 1.02 ? 0.35 : 1.0)
-            .help("Zoom arrière (⌘-)")
+            .help(appState.t(.zoomOutHelp))
         }
         .padding(.vertical, 4)
         .foregroundColor(.primary)
@@ -3224,6 +3262,7 @@ public struct Step1CorrectionStudioView: View {
 // MARK: - Carte Mosaïque pour un Paquet d'Évaluation
 
 private struct EvaluationScanCard: View {
+    @Environment(AppState.self) private var appState
     let scan: StorageManager.ScanItem
     let metadata: EvaluationMetadata?
     let fileURL: URL
@@ -3307,7 +3346,7 @@ private struct EvaluationScanCard: View {
             }
             .buttonStyle(.plain)
             .disabled(isTransferring)
-            .help("Cliquer pour ouvrir le document dans l'atelier")
+            .help(appState.t(.clickToOpenStudioHelp))
         }
         .padding(10)
         .background(
@@ -3329,14 +3368,14 @@ private struct EvaluationScanCard: View {
             Button {
                 onDistribute()
             } label: {
-                Label("Distribuer", systemImage: "paperplane.fill")
+                Label(appState.t(.actionDistribute), systemImage: "paperplane.fill")
             }
             .disabled(isTransferring)
 
             Button(role: .destructive) {
                 onReset()
             } label: {
-                Label("Réinitialiser la progression", systemImage: "arrow.counterclockwise")
+                Label(appState.t(.resetProgressAction), systemImage: "arrow.counterclockwise")
             }
             .disabled(isTransferring)
         }
@@ -3518,6 +3557,7 @@ final class PDFThumbnailMemoryCache: @unchecked Sendable {
 }
 
 private struct PDFScanThumbnailView: View {
+    @Environment(AppState.self) private var appState
     let url: URL
     let sidecarURL: URL
     let updateToken: UUID
@@ -3547,7 +3587,7 @@ private struct PDFScanThumbnailView: View {
                         Image(systemName: "doc.text")
                             .font(.system(size: 24, weight: .light))
                             .foregroundColor(.secondary)
-                        Text("Aperçu indisponible")
+                        Text(appState.t(.previewUnavailable))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundColor(.secondary)
                     }
@@ -3565,7 +3605,7 @@ private struct PDFScanThumbnailView: View {
                         Image(systemName: "doc.text")
                             .font(.system(size: 24, weight: .light))
                             .foregroundColor(.secondary)
-                        Text("Aperçu indisponible")
+                        Text(appState.t(.previewUnavailable))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundColor(.secondary)
                     }
@@ -4055,6 +4095,7 @@ public struct InteractivePDFCanvasView: UIViewRepresentable {
     public var onPencilDrawingActiveChanged: ((Bool) -> Void)? = nil
     public var viewportSize: CGSize = .zero
     public var stickerDataLoader: ((StampDefinition) -> Data?)? = nil
+    public var language: AppSettings.AppLanguage = .automatic
 
     public func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -5276,6 +5317,7 @@ public struct InteractivePDFCanvasView: View {
     public let onPencilDrawingActiveChanged: ((Bool) -> Void)?
     public let viewportSize: CGSize
     public let stickerDataLoader: ((StampDefinition) -> Data?)?
+    public let language: AppSettings.AppLanguage
 
     @State private var stampDragOffsets: [UUID: CGSize] = [:]
     @State private var stampLiveScales: [UUID: Double] = [:]
@@ -5316,7 +5358,8 @@ public struct InteractivePDFCanvasView: View {
         onPencilDoubleTap: (() -> Void)? = nil,
         onPencilDrawingActiveChanged: ((Bool) -> Void)? = nil,
         viewportSize: CGSize = .zero,
-        stickerDataLoader: ((StampDefinition) -> Data?)? = nil
+        stickerDataLoader: ((StampDefinition) -> Data?)? = nil,
+        language: AppSettings.AppLanguage = .automatic
     ) {
         self.document = document
         self.pageIndex = pageIndex
@@ -5343,6 +5386,7 @@ public struct InteractivePDFCanvasView: View {
         self.onPencilDrawingActiveChanged = onPencilDrawingActiveChanged
         self.viewportSize = viewportSize
         self.stickerDataLoader = stickerDataLoader
+        self.language = language
     }
 
     public var body: some View {
@@ -5621,7 +5665,7 @@ public struct InteractivePDFCanvasView: View {
             Button(role: .destructive) {
                 onDeleteStamp(item.id)
             } label: {
-                Label("Supprimer le tampon", systemImage: "trash")
+                Label(L10n.t(.deleteStampMenu, lang: language), systemImage: "trash")
             }
         }
     }
@@ -5795,13 +5839,13 @@ public struct InteractivePDFCanvasView: View {
                 Button {
                     onTapText(item)
                 } label: {
-                    Label("Modifier", systemImage: "pencil")
+                    Label(L10n.t(.actionEdit, lang: language), systemImage: "pencil")
                 }
                 Button(role: .destructive) {
                     selectedTextId = nil
                     onDeleteText(item.id)
                 } label: {
-                    Label("Supprimer le texte", systemImage: "trash")
+                    Label(L10n.t(.deleteTextMenu, lang: language), systemImage: "trash")
                 }
             }
     }
@@ -5842,7 +5886,7 @@ private struct PDFExpertPenIcon: View {
             .rotationEffect(.degrees(45))
         }
         .frame(width: 24, height: 24)
-        .accessibilityLabel("Stylet")
+        .accessibilityLabel(L10n.t(.toolPen, lang: .automatic))
     }
 }
 
@@ -5898,7 +5942,7 @@ private struct PDFExpertHighlighterIcon: View {
             .rotationEffect(.degrees(45))
         }
         .frame(width: 24, height: 24)
-        .accessibilityLabel("Surligneur")
+        .accessibilityLabel(L10n.t(.toolHighlighterShort, lang: .automatic))
     }
 }
 
@@ -5935,7 +5979,7 @@ private struct PDFExpertEraserIcon: View {
             .rotationEffect(.degrees(45))
         }
         .frame(width: 24, height: 24)
-        .accessibilityLabel("Gomme")
+        .accessibilityLabel(L10n.t(.toolEraserShort, lang: .automatic))
     }
 }
 
@@ -5994,7 +6038,7 @@ private struct PDFExpertTextIcon: View {
                 .foregroundColor(isActive ? accentColor : .primary)
         }
         .frame(width: 24, height: 24)
-        .accessibilityLabel("Texte")
+        .accessibilityLabel(L10n.t(.toolTextLabel, lang: .automatic))
     }
 }
 
@@ -6028,7 +6072,7 @@ private struct PDFExpertStampIcon: View {
             }
         }
         .frame(width: 24, height: 24)
-        .accessibilityLabel("Tampon")
+        .accessibilityLabel(L10n.t(.toolStampLabel, lang: .automatic))
     }
 }
 

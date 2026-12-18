@@ -101,37 +101,37 @@ public struct AppSettingsView: View {
             ),
             presenting: pendingSwitchProfile
         ) { target in
-            Button("Basculer") {
+            Button(appState.t(.actionSwitch)) {
                 let chosen = target
                 pendingSwitchProfile = nil
                 Task {
                     await store.activateProfile(chosen.id, using: appState, showTransitionOverlay: true)
                 }
             }
-            Button("Annuler", role: .cancel) {
+            Button(appState.t(.actionCancel), role: .cancel) {
                 pendingSwitchProfile = nil
             }
         }
         .alert(
-            "Se déconnecter de \(pendingDisconnectProfile?.displayTitle ?? "") ?",
+            String(format: appState.t(.disconnectConfirmFmt), pendingDisconnectProfile?.displayTitle ?? ""),
             isPresented: Binding(
                 get: { pendingDisconnectProfile != nil },
                 set: { if !$0 { pendingDisconnectProfile = nil } }
             ),
             presenting: pendingDisconnectProfile
         ) { target in
-            Button("Se déconnecter", role: .destructive) {
+            Button(appState.t(.actionSignOut), role: .destructive) {
                 let chosen = target
                 pendingDisconnectProfile = nil
                 Task {
                     await disconnectProfileRow(chosen)
                 }
             }
-            Button("Annuler", role: .cancel) {
+            Button(appState.t(.actionCancel), role: .cancel) {
                 pendingDisconnectProfile = nil
             }
         } message: { target in
-            Text("Vos fichiers déjà synchronisés sur le Cloud ne sont pas supprimés. Vous pourrez vous reconnecter à tout moment.")
+            Text(appState.t(.signOutConfirmMessage))
         }
         .alert(
             "Retirer \(pendingDeleteProfile?.displayTitle ?? "") ?",
@@ -141,16 +141,16 @@ public struct AppSettingsView: View {
             ),
             presenting: pendingDeleteProfile
         ) { target in
-            Button("Retirer de la liste", role: .destructive) {
+            Button(appState.t(.removeFromList), role: .destructive) {
                 let chosen = target
                 pendingDeleteProfile = nil
                 store.removeProfile(chosen.id)
             }
-            Button("Annuler", role: .cancel) {
+            Button(appState.t(.actionCancel), role: .cancel) {
                 pendingDeleteProfile = nil
             }
         } message: { _ in
-            Text("Cette ligne sera retirée des réglages de Droopies. Vos fichiers stockés sur le Cloud restent intacts.")
+            Text(appState.t(.removeFromListMessage))
         }
     }
 
@@ -162,7 +162,7 @@ public struct AppSettingsView: View {
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundColor(.primary)
 
-            Text("Paramètres généraux, stockage Cloud et diagnostic")
+            Text(appState.t(.settingsSubtitle))
                 .font(.system(size: 13.5))
                 .foregroundColor(.secondary)
         }
@@ -240,7 +240,7 @@ public struct AppSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.red)
                     Spacer()
-                    Button("Fermer") {
+                    Button(appState.t(.actionClose)) {
                         self.cloudActionError = nil
                     }
                     .font(.caption2)
@@ -255,9 +255,9 @@ public struct AppSettingsView: View {
                     Image(systemName: "icloud.slash")
                         .font(.title2)
                         .foregroundStyle(.secondary)
-                    Text("Aucun service Cloud configuré.")
+                    Text(appState.t(.noCloudConfigured))
                         .font(.subheadline.weight(.medium))
-                    Text("Cliquez sur « Ajouter un service Cloud » en haut à droite pour connecter un compte Dropbox ou Google Drive.")
+                    Text(appState.t(.noCloudConfiguredHint))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -275,7 +275,7 @@ public struct AppSettingsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.green)
 
-                Text("Droopies fonctionne à 100 % avec votre cloud personnel ou institutionnel (aucun serveur tiers n'est impliqué).")
+                Text(appState.t(.settingsCloudFooter))
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -309,15 +309,15 @@ public struct AppSettingsView: View {
                         appState.showCloudCopyWizard = true
                     }
                 } label: {
-                    Label("Copier un Cloud", systemImage: "doc.on.doc.fill")
+                    Label(appState.t(.copyACloud), systemImage: "doc.on.doc.fill")
                         .font(.caption.weight(.semibold))
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(eligibleCloudCopyCount < 2)
                 .help(eligibleCloudCopyCount >= 2
-                      ? "Copier un espace Cloud vers un autre"
-                      : "Connectez au moins deux services Cloud avec un dossier configuré pour copier")
+                      ? appState.t(.copyCloudToAnother)
+                      : appState.t(.connectTwoCloudsHelp))
             }
 
             Menu {
@@ -334,7 +334,7 @@ public struct AppSettingsView: View {
                     }
                 }
             } label: {
-                Label("Ajouter un service Cloud", systemImage: "plus.circle.fill")
+                Label(appState.t(.addCloudService), systemImage: "plus.circle.fill")
                     .font(.caption.weight(.semibold))
             }
             .buttonStyle(.borderedProminent)
@@ -348,20 +348,20 @@ public struct AppSettingsView: View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
             // En-tête des colonnes
             GridRow {
-                Text("Service")
+                Text(appState.t(.colService))
                     .fixedSize(horizontal: true, vertical: false)
 
-                Text("Profil")
+                Text(appState.t(.colProfile))
                     .frame(minWidth: 60, maxWidth: .infinity, alignment: .leading)
 
-                Text("Dossier")
+                Text(appState.t(.colFolder))
                     .fixedSize(horizontal: true, vertical: false)
 
-                Text("Accès")
+                Text(appState.t(.colAccess))
                     .fixedSize(horizontal: true, vertical: false)
                     .gridColumnAlignment(.center)
 
-                Text("Connecté")
+                Text(appState.t(.statusConnected))
                     .fixedSize(horizontal: true, vertical: false)
                     .gridColumnAlignment(.center)
 
@@ -500,7 +500,7 @@ public struct AppSettingsView: View {
                     Button {
                         handleActivateButtonTap(for: profile)
                     } label: {
-                        Label("Charger cet espace", systemImage: "arrow.triangle.2.circlepath")
+                        Label(appState.t(.loadThisSpace), systemImage: "arrow.triangle.2.circlepath")
                     }
 
                     Divider()
@@ -513,7 +513,7 @@ public struct AppSettingsView: View {
                         autoActivate: false
                     )
                 } label: {
-                    Label("Configurer…", systemImage: "gearshape")
+                    Label(appState.t(.configureDots), systemImage: "gearshape")
                 }
 
                 if !isActive {
@@ -522,7 +522,7 @@ public struct AppSettingsView: View {
                     Button(role: .destructive) {
                         pendingDeleteProfile = profile
                     } label: {
-                        Label("Supprimer", systemImage: "trash")
+                        Label(appState.t(.actionDelete), systemImage: "trash")
                     }
                 }
             } label: {
@@ -592,7 +592,7 @@ public struct AppSettingsView: View {
             }
         } catch {
             if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
-                cloudActionError = "Échec de connexion à \(profile.displayTitle) : \(error.localizedDescription)"
+                cloudActionError = String(format: appState.t(.connectionFailedProfileFmt), profile.displayTitle, error.localizedDescription)
             }
         }
     }
@@ -618,14 +618,14 @@ public struct AppSettingsView: View {
 
             VStack(spacing: 10) {
                 HStack {
-                    Label("Connectivité Réseau", systemImage: appState.isOnline ? "wifi" : "bolt.slash.fill")
+                    Label(appState.t(.networkConnectivity), systemImage: appState.isOnline ? "wifi" : "bolt.slash.fill")
                         .font(.system(size: 13.5))
                     Spacer()
                     HStack(spacing: 6) {
                         Circle()
                             .fill(appState.isOnline ? Color.green : Color.orange)
                             .frame(width: 8, height: 8)
-                        Text(appState.isOnline ? "Connecté au Cloud" : "Hors-ligne (Cache local)")
+                        Text(appState.isOnline ? appState.t(.connectedToCloud) : appState.t(.offlineLocalCache))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(appState.isOnline ? .green : .orange)
                     }
@@ -653,7 +653,7 @@ public struct AppSettingsView: View {
                 Divider().opacity(0.4)
 
                 HStack {
-                    Label("Évaluations en cours (À corriger)", systemImage: "doc.richtext")
+                    Label(appState.t(.activeScansLabel), systemImage: "doc.richtext")
                         .font(.system(size: 13.5))
                     Spacer()
                     Text("\(appState.availableScans.count)")
@@ -663,7 +663,7 @@ public struct AppSettingsView: View {
                 Divider().opacity(0.4)
 
                 HStack {
-                    Label("Évaluations rendues (Backup)", systemImage: "archivebox")
+                    Label(appState.t(.backupScansLabel), systemImage: "archivebox")
                         .font(.system(size: 13.5))
                     Spacer()
                     if isLoadingBackupCount {

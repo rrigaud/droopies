@@ -35,11 +35,11 @@ public struct CorrectionWorkflowView: View {
                     }
 
                     VStack(spacing: 10) {
-                        Text("Distribution indisponible en mode Hors-Ligne")
+                        Text(appState.t(.distOfflineTitle))
                             .font(.system(size: 22, weight: .bold, design: .rounded))
                             .foregroundColor(.primary)
 
-                        Text("La distribution consiste à découper, identifier et déposer individuellement chaque devoir annoté dans le dossier Cloud de chaque élève.\nCette opération requiert une connexion Internet active pour synchroniser avec le Cloud.")
+                        Text(appState.t(.distOfflineBody))
                             .font(.system(size: 14))
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -51,7 +51,7 @@ public struct CorrectionWorkflowView: View {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundColor(.green)
                                 .font(.system(size: 16))
-                            Text("La correction de copies reste 100 % opérationnelle hors-ligne.")
+                            Text(appState.t(.distOfflineCorrectionNote))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.primary)
                         }
@@ -60,7 +60,7 @@ public struct CorrectionWorkflowView: View {
                             Image(systemName: "wifi")
                                 .foregroundColor(.blue)
                                 .font(.system(size: 16))
-                            Text("Dès la reconnexion à Internet, la distribution sera immédiatement débloquée.")
+                            Text(appState.t(.distOfflineReconnectNote))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.primary)
                         }

@@ -10,6 +10,7 @@
 import SwiftUI
 
 public struct CloudCSVFilePickerSheet: View {
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     public let provider: StorageProvider
     public var onSelect: (CloudItem) -> Void
@@ -80,7 +81,7 @@ public struct CloudCSVFilePickerSheet: View {
                 HStack {
                     Image(systemName: "magnifyingglass")
                         .foregroundColor(.secondary)
-                    TextField("Rechercher un dossier ou fichier CSV...", text: $searchText)
+                    TextField(appState.t(.searchFolderOrCsv), text: $searchText)
                         .textFieldStyle(.plain)
                     if !searchText.isEmpty {
                         Button { searchText = "" } label: {
@@ -104,7 +105,7 @@ public struct CloudCSVFilePickerSheet: View {
                         VStack(spacing: 12) {
                             ProgressView()
                                 .controlSize(.large)
-                            Text("Chargement du dossier Cloud...")
+                            Text(appState.t(.loadingCloudFolder))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.secondary)
                         }
@@ -117,7 +118,7 @@ public struct CloudCSVFilePickerSheet: View {
                                 .font(.system(size: 13))
                                 .foregroundColor(.secondary)
                                 .multilineTextAlignment(.center)
-                            Button("Réessayer") {
+                            Button(appState.t(.actionRetry)) {
                                 Task { await loadItems() }
                             }
                             .buttonStyle(.bordered)
@@ -128,10 +129,10 @@ public struct CloudCSVFilePickerSheet: View {
                             Image(systemName: "doc.text.magnifyingglass")
                                 .font(.system(size: 40))
                                 .foregroundColor(.secondary.opacity(0.4))
-                            Text("Aucun fichier CSV dans ce dossier")
+                            Text(appState.t(.noCsvInFolder))
                                 .font(.headline)
                                 .foregroundColor(.secondary)
-                            Text("Naviguez dans un sous-dossier ou chargez votre CSV depuis un autre emplacement.")
+                            Text(appState.t(.noCsvInFolderHint))
                                 .font(.caption)
                                 .foregroundColor(.secondary.opacity(0.8))
                                 .multilineTextAlignment(.center)
@@ -141,7 +142,7 @@ public struct CloudCSVFilePickerSheet: View {
                         List {
                             // Section 1 : Fichiers CSV détectés (Priorité)
                             if !filteredCSVFiles.isEmpty {
-                                Section("Fichiers CSV à importer (\(filteredCSVFiles.count))") {
+                                Section(String(format: appState.t(.csvFilesToImportFmt), filteredCSVFiles.count)) {
                                     ForEach(filteredCSVFiles) { file in
                                         Button {
                                             onSelect(file)
@@ -163,7 +164,7 @@ public struct CloudCSVFilePickerSheet: View {
                                                                 .font(.caption2)
                                                                 .foregroundColor(.secondary)
                                                         }
-                                                        Text("Fichier CSV")
+                                                        Text(appState.t(.csvFileBadge))
                                                             .font(.caption2.bold())
                                                             .foregroundColor(.blue)
                                                     }
@@ -171,7 +172,7 @@ public struct CloudCSVFilePickerSheet: View {
 
                                                 Spacer()
 
-                                                Text("Sélectionner")
+                                                Text(appState.t(.actionSelect))
                                                     .font(.system(size: 12, weight: .semibold))
                                                     .padding(.horizontal, 10)
                                                     .padding(.vertical, 5)
@@ -188,7 +189,7 @@ public struct CloudCSVFilePickerSheet: View {
 
                             // Section 2 : Dossiers navigables
                             if !filteredFolders.isEmpty {
-                                Section("Dossiers (\(filteredFolders.count))") {
+                                Section(String(format: appState.t(.foldersCountFmt), filteredFolders.count)) {
                                     ForEach(filteredFolders) { folder in
                                         Button {
                                             currentPath = folder.path
@@ -212,7 +213,7 @@ public struct CloudCSVFilePickerSheet: View {
                                                             .foregroundColor(.primary)
 
                                                         if folder.name.lowercased() == "configuration" {
-                                                            Text("Configuration & CSV")
+                                                            Text(appState.t(.configAndCsvTitle))
                                                                 .font(.system(size: 10, weight: .bold))
                                                                 .padding(.horizontal, 6)
                                                                 .padding(.vertical, 2)
@@ -222,7 +223,7 @@ public struct CloudCSVFilePickerSheet: View {
                                                         }
                                                     }
 
-                                                    Text("Dossier")
+                                                    Text(appState.t(.folderLabel))
                                                         .font(.caption2)
                                                         .foregroundColor(.secondary)
                                                 }
@@ -248,13 +249,13 @@ public struct CloudCSVFilePickerSheet: View {
                     }
                 }
             }
-            .navigationTitle("Fichier CSV sur \(cloudName)")
+            .navigationTitle(String(format: appState.t(.csvFileOnFmt), cloudName))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Fermer") {
+                    Button(appState.t(.actionClose)) {
                         dismiss()
                     }
                 }

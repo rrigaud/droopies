@@ -159,7 +159,7 @@ public struct SplashSetupView: View {
         .toolbar {
             if isSwitcherMode {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Fermer") {
+                    Button(appState.t(.actionClose)) {
                         dismiss()
                     }
                 }
@@ -181,7 +181,7 @@ public struct SplashSetupView: View {
                 Text("Droopies")
                     .font(.system(size: 36, weight: .bold, design: .rounded))
 
-                Text("Studio Numérique Enseignant • 100% Cloud")
+                Text(appState.t(.splashSubtitle))
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.secondary)
             }
@@ -208,7 +208,7 @@ public struct SplashSetupView: View {
                 Text("Droopies")
                     .font(.system(size: 34, weight: .bold, design: .rounded))
 
-                Text("Studio Numérique Enseignant • 100% Cloud")
+                Text(appState.t(.splashSubtitle))
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.secondary)
             }
@@ -225,11 +225,11 @@ public struct SplashSetupView: View {
                 }
 
                 VStack(spacing: 8) {
-                    Text("Connexion Internet requise")
+                    Text(appState.t(.internetRequiredTitle))
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundColor(.primary)
 
-                    Text("Pour configurer Droopies et associer votre espace Cloud lors du premier démarrage sur cet appareil, veuillez connecter l'iPad à un réseau Internet (Wi-Fi ou partage de connexion).")
+                    Text(appState.t(.internetRequiredBody))
                         .font(.system(size: 13))
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
@@ -240,7 +240,7 @@ public struct SplashSetupView: View {
 
                 HStack(spacing: 8) {
                     ProgressView().scaleEffect(0.8)
-                    Text("Détection automatique dès la connexion...")
+                    Text(appState.t(.autoDetectConnection))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -268,10 +268,10 @@ public struct SplashSetupView: View {
                             .padding(.top, 16)
 
                         VStack(spacing: 4) {
-                            Text("Bienvenue sur Droopies")
+                            Text(appState.t(.welcomeTitle))
                                 .font(.system(size: 26, weight: .bold, design: .rounded))
 
-                            Text("Configuration initiale de votre espace enseignant")
+                            Text(appState.t(.initialSetupSubtitle))
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
                         }
@@ -281,10 +281,10 @@ public struct SplashSetupView: View {
                         DroopiesMascotView(size: 44, hasShadow: true)
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Changer de Service Cloud")
+                            Text(appState.t(.changeCloudServiceTitle))
                                 .font(.system(size: 20, weight: .bold, design: .rounded))
 
-                            Text("Associez un nouvel espace de stockage à Droopies")
+                            Text(appState.t(.associateNewStorage))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -430,11 +430,11 @@ public struct SplashSetupView: View {
     private var step1ProviderSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Choisissez votre service Cloud")
+                Text(appState.t(.chooseCloudService))
                     .font(.headline.bold())
                     .foregroundColor(.primary)
 
-                Text("Sélectionnez la plateforme Cloud où vous souhaitez stocker vos évaluations et vos classes.")
+                Text(appState.t(.chooseCloudPlatformSubtitle))
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -451,7 +451,7 @@ public struct SplashSetupView: View {
                 Image(systemName: "checkmark.shield.fill")
                     .foregroundColor(.green)
                     .font(.caption)
-                Text("Droopies fonctionne directement avec votre espace de stockage, sans intermédiaire ni serveur tiers (RGPD).")
+                Text(appState.t(.gdprDirectStorageNote))
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
@@ -497,7 +497,7 @@ public struct SplashSetupView: View {
                     isFolderValidated = !nc.rootFolderPath.isEmpty
                 case .oneDrive, .local:
                     isCloudConnected = false
-                    cloudStatusMessage = "\(label) sera activé très prochainement. Veuillez utiliser Dropbox, Google Drive ou Nextcloud pour le moment."
+                    cloudStatusMessage = String(format: appState.t(.splashComingSoonFmt), label)
                 }
             }
         } label: {
@@ -536,25 +536,25 @@ public struct SplashSetupView: View {
     private var step2ConnectionSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Connexion au compte \(effectiveProviderType.displayName)")
+                Text(String(format: appState.t(.connectToAccountFmt), effectiveProviderType.displayName))
                     .font(.headline.bold())
                     .foregroundColor(.primary)
 
-                Text("Autorisez Droopies à accéder à vos devoirs et évaluations dans votre espace.")
+                Text(appState.t(.authorizeDroopiesAccess))
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
 
             if effectiveProviderType == .oneDrive {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Connecter votre compte Microsoft 365 Éducation :")
+                    Text(appState.t(.connectMicrosoftEdu))
                         .font(.caption.bold())
                         .foregroundColor(.primary)
 
                     Button {} label: {
                         HStack(spacing: 8) {
                             Image(systemName: "server.rack")
-                            Text("Se connecter avec Microsoft")
+                            Text(appState.t(.signInWithMicrosoft))
                                 .font(.subheadline.bold())
                         }
                         .frame(maxWidth: .infinity)
@@ -563,7 +563,7 @@ public struct SplashSetupView: View {
                     .disabled(true)
                     .opacity(0.6)
 
-                    Text("Le support Microsoft OneDrive sera activé dans la prochaine mise à jour.")
+                    Text(appState.t(.oneDriveComingSoon))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
@@ -582,14 +582,14 @@ public struct SplashSetupView: View {
                             .font(.subheadline.bold())
                             .foregroundColor(.primary)
 
-                        Text(connectedUserEmail ?? "Compte actif et synchronisé")
+                        Text(connectedUserEmail ?? appState.t(.splashAccountActiveSynced))
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
 
                     Spacer()
 
-                    Button("Déconnecter") {
+                    Button(appState.t(.actionDisconnect)) {
                         disconnectCloud()
                     }
                     .font(.caption.bold())
@@ -607,11 +607,11 @@ public struct SplashSetupView: View {
                 // Non connecté Nextcloud / Nuage : URL serveur + Login Flow v2 + option manuelle
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Adresse de votre serveur Nextcloud ou Nuage Éducation")
+                        Text(appState.t(.nextcloudAddressTitle))
                             .font(.caption2.bold())
                             .foregroundColor(.secondary)
 
-                        TextField("Ex. : https://nuage03.apps.education.fr", text: $nextcloudServerURL)
+                        TextField(appState.t(.nextcloudServerExample), text: $nextcloudServerURL)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(.caption, design: .monospaced))
                             #if os(iOS)
@@ -629,11 +629,11 @@ public struct SplashSetupView: View {
                                 ProgressView()
                                     .controlSize(.small)
                                     .tint(.white)
-                                Text("Connexion en cours...")
+                                Text(appState.t(.connectingDots))
                                     .font(.headline.bold())
                             } else {
                                 CloudBrandIconView(type: .nextcloud, size: 16, isSelected: true)
-                                Text("Se connecter avec Nextcloud / Nuage")
+                                Text(appState.t(.signInWithNextcloud))
                                     .font(.headline.bold())
                             }
                         }
@@ -646,14 +646,14 @@ public struct SplashSetupView: View {
                         Image(systemName: "lock.shield.fill")
                             .foregroundColor(.blue)
                             .font(.caption)
-                        Text("Compatible SSO Éducation nationale (apps.education.fr) via un mot de passe d'application dédié.")
+                        Text(appState.t(.nextcloudSsoCompatible))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
 
                     DisclosureGroup(isExpanded: $showAdvancedAppKey) {
                         VStack(alignment: .leading, spacing: 8) {
-                            TextField("Identifiant Nextcloud", text: $nextcloudManualLogin)
+                            TextField(appState.t(.nextcloudLoginLabel), text: $nextcloudManualLogin)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.system(.caption, design: .monospaced))
                                 #if os(iOS)
@@ -661,16 +661,16 @@ public struct SplashSetupView: View {
                                 .autocorrectionDisabled(true)
                                 #endif
 
-                            SecureField("Mot de passe d'application", text: $nextcloudManualPassword)
+                            SecureField(appState.t(.appPasswordLabel), text: $nextcloudManualPassword)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.system(.caption, design: .monospaced))
 
                             HStack {
-                                Text("Créable dans Nuage › Paramètres › Sécurité.")
+                                Text(appState.t(.appPasswordHint))
                                     .font(.caption2)
                                     .foregroundColor(.secondary)
                                 Spacer()
-                                Button("Connecter manuellement") {
+                                Button(appState.t(.connectManually)) {
                                     connectWithNextcloudManual()
                                 }
                                 .font(.caption2.bold())
@@ -684,7 +684,7 @@ public struct SplashSetupView: View {
                         }
                         .padding(.top, 4)
                     } label: {
-                        Text("Connexion manuelle (Mot de passe d'application)")
+                        Text(appState.t(.manualConnectionTitle))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -700,11 +700,11 @@ public struct SplashSetupView: View {
                                 ProgressView()
                                     .controlSize(.small)
                                     .tint(.white)
-                                Text("Connexion en cours...")
+                                Text(appState.t(.connectingDots))
                                     .font(.headline.bold())
                             } else {
                                 CloudBrandIconView(type: .googleDrive, size: 16, isSelected: true)
-                                Text("Se connecter avec Google")
+                                Text(appState.t(.signInWithGoogle))
                                     .font(.headline.bold())
                             }
                         }
@@ -717,24 +717,24 @@ public struct SplashSetupView: View {
                         Image(systemName: "lock.shield.fill")
                             .foregroundColor(.green)
                             .font(.caption)
-                        Text("Accès sécurisé drive.file : Droopies accède uniquement aux fichiers et dossiers qu'il crée.")
+                        Text(appState.t(.googleDriveFileAccess))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
 
                     DisclosureGroup(isExpanded: $showAdvancedAppKey) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Renseignez votre Client ID OAuth 2.0 (Google Cloud Console) pour autoriser la connexion à Google Drive :")
+                            Text(appState.t(.googleClientIdPrompt))
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
 
                             HStack {
-                                TextField("ex: 1234567890-abc.apps.googleusercontent.com", text: $customGoogleClientID)
+                                TextField(appState.t(.googleClientIdExample), text: $customGoogleClientID)
                                     .textFieldStyle(.roundedBorder)
                                     .font(.system(.caption, design: .monospaced))
 
                                 if !customGoogleClientID.isEmpty {
-                                    Button("Effacer") {
+                                    Button(appState.t(.actionClear)) {
                                         customGoogleClientID = ""
                                         GoogleDriveOAuthManager.shared.effectiveClientID = ""
                                     }
@@ -744,7 +744,7 @@ public struct SplashSetupView: View {
                         }
                         .padding(.top, 4)
                     } label: {
-                        Text("Options avancées (Client ID Google)")
+                        Text(appState.t(.advancedOptionsGoogle))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -760,12 +760,12 @@ public struct SplashSetupView: View {
                                 ProgressView()
                                     .controlSize(.small)
                                     .tint(.white)
-                                Text("Connexion en cours...")
+                                Text(appState.t(.connectingDots))
                                     .font(.headline.bold())
                             } else {
                                 Image(systemName: "link")
                                     .font(.system(size: 15, weight: .bold))
-                                Text("Se connecter avec Dropbox")
+                                Text(appState.t(.signInWithDropbox))
                                     .font(.headline.bold())
                             }
                         }
@@ -777,17 +777,17 @@ public struct SplashSetupView: View {
                     // Option avancée dépliable : App Key personnalisée si souhaité
                     DisclosureGroup(isExpanded: $showAdvancedAppKey) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Par défaut, Droopies utilise l'App Key officielle intégrée. Vous pouvez renseigner votre propre clé de Scoped App créée sur la console Dropbox :")
+                            Text(appState.t(.dropboxAppKeyDesc))
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
 
                             HStack {
-                                TextField("App Key personnalisée (ex: cpb97d4akmmhn3j)", text: $customAppKey)
+                                TextField(appState.t(.dropboxAppKeyExample), text: $customAppKey)
                                     .textFieldStyle(.roundedBorder)
                                     .font(.system(.caption, design: .monospaced))
 
                                 if !customAppKey.isEmpty {
-                                    Button("Effacer") {
+                                    Button(appState.t(.actionClear)) {
                                         customAppKey = ""
                                         DropboxOAuthManager.shared.effectiveAppKey = ""
                                     }
@@ -797,7 +797,7 @@ public struct SplashSetupView: View {
                         }
                         .padding(.top, 4)
                     } label: {
-                        Text("Options avancées (App Key personnalisée)")
+                        Text(appState.t(.advancedOptionsAppKey))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -811,7 +811,7 @@ public struct SplashSetupView: View {
     private var step3FolderSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Dossier Source dans \(effectiveProviderType.displayName)")
+                Text(String(format: appState.t(.sourceFolderInFmt), effectiveProviderType.displayName))
                     .font(.headline.bold())
                     .foregroundColor(.primary)
 
@@ -842,9 +842,9 @@ public struct SplashSetupView: View {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 16, weight: .bold))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Créer le dossier de l'année scolaire : \(AppSettings.currentSchoolYear)")
+                                Text(String(format: appState.t(.createSchoolYearFolderFmt), AppSettings.currentSchoolYear))
                                     .font(.subheadline.bold())
-                                Text("Recommandé • Initialise automatiquement la structure")
+                                Text(appState.t(.recommendedAutoInit))
                                     .font(.caption2)
                                     .opacity(0.85)
                             }
@@ -864,7 +864,7 @@ public struct SplashSetupView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "folder.badge.gearshape")
                                 .font(.system(size: 15))
-                            Text("Parcourir et sélectionner un autre dossier...")
+                            Text(appState.t(.browseSelectOtherFolder))
                                 .font(.subheadline.weight(.medium))
                         }
                         .foregroundColor(.primary)
@@ -896,7 +896,7 @@ public struct SplashSetupView: View {
                             Text(URL(fileURLWithPath: rootFolder).lastPathComponent.isEmpty ? "Racine \(effectiveProviderType.displayName)" : URL(fileURLWithPath: rootFolder).lastPathComponent)
                                 .font(.system(.subheadline, design: .rounded, weight: .bold))
 
-                            Text("Chemin Cloud : \(rootFolder)")
+                            Text(String(format: appState.t(.cloudPathFmt), rootFolder))
                                 .font(.system(size: 11, design: .monospaced))
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)
@@ -908,7 +908,7 @@ public struct SplashSetupView: View {
                         Button {
                             showFolderPicker = true
                         } label: {
-                            Text("Modifier...")
+                            Text(appState.t(.actionEditDots))
                                 .font(.caption.bold())
                         }
                         .buttonStyle(.bordered)
@@ -943,7 +943,7 @@ public struct SplashSetupView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.left")
-                        Text("Précédent")
+                        Text(appState.t(.actionBack))
                     }
                     .font(.subheadline.bold())
                     .foregroundColor(.secondary)
@@ -954,7 +954,7 @@ public struct SplashSetupView: View {
                 }
                 .buttonStyle(.plain)
             } else if isSwitcherMode {
-                Button("Fermer") {
+                Button(appState.t(.actionClose)) {
                     dismiss()
                 }
                 .font(.subheadline)
@@ -971,7 +971,7 @@ public struct SplashSetupView: View {
                         }
                     } label: {
                         HStack(spacing: 6) {
-                            Text("Suivant")
+                            Text(appState.t(.actionNext))
                             Image(systemName: "chevron.right")
                         }
                     }
@@ -986,7 +986,7 @@ public struct SplashSetupView: View {
                         }
                     } label: {
                         HStack(spacing: 6) {
-                            Text("Suivant")
+                            Text(appState.t(.actionNext))
                             Image(systemName: "chevron.right")
                         }
                     }
@@ -1061,7 +1061,7 @@ public struct SplashSetupView: View {
                     didContinueInBackground = true
                     self.onFinish()
                 } label: {
-                    Label("Ouvrir avec les données locales (synchro en fond)", systemImage: "bolt.horizontal.circle")
+                    Label(appState.t(.openWithLocalDataBg), systemImage: "bolt.horizontal.circle")
                         .font(.caption.weight(.medium))
                 }
                 .buttonStyle(.bordered)
@@ -1172,7 +1172,7 @@ public struct SplashSetupView: View {
             if elapsed < 0.85 {
                 try? await Task.sleep(nanoseconds: UInt64((0.85 - elapsed) * 1_000_000_000))
             }
-            updateProgress(value: 1.0, label: isOnline ? "Environnement prêt • Ouverture de Droopies..." : "Mode Hors-Ligne prêt • Studio actif")
+            updateProgress(value: 1.0, label: isOnline ? appState.t(.splashEnvReady) : appState.t(.splashOfflineReadyShort))
             try? await Task.sleep(nanoseconds: 180_000_000)
             self.onFinish()
             return
@@ -1185,7 +1185,7 @@ public struct SplashSetupView: View {
                 updateProgress(value: 0.40, label: "Mode Hors-Ligne • Lecture du cache local...")
                 appState.loadLocalCacheSnapshot()
                 try? await Task.sleep(nanoseconds: 550_000_000)
-                updateProgress(value: 1.0, label: "Mode Hors-Ligne prêt • Studio de correction actif")
+                updateProgress(value: 1.0, label: appState.t(.splashOfflineReadyLong))
                 try? await Task.sleep(nanoseconds: 180_000_000)
                 self.onFinish()
                 return
@@ -1212,19 +1212,19 @@ public struct SplashSetupView: View {
         }
 
         if !isShowingManualSetup {
-            updateProgress(value: 0.10, label: "Connexion sécurisée à votre compte Cloud...")
+            updateProgress(value: 0.10, label: appState.t(.splashConnectingCloud))
         }
 
         do {
             let info = try await provider.testConnection()
             if !isShowingManualSetup {
-                updateProgress(value: 0.20, label: "Compte Cloud vérifié (\(info.name))")
+                updateProgress(value: 0.20, label: String(format: appState.t(.splashCloudVerifiedFmt), info.name))
             }
 
             var folderExists = false
             if !savedFolder.isEmpty {
                 if !isShowingManualSetup {
-                    updateProgress(value: 0.30, label: "Accès au dossier Source '\(cleanSaved)'...")
+                    updateProgress(value: 0.30, label: String(format: appState.t(.splashAccessFolderFmt), cleanSaved))
                 }
                 folderExists = (try? await provider.folderExists(at: savedFolder)) ?? false
             }
@@ -1292,7 +1292,7 @@ public struct SplashSetupView: View {
                 await MainActor.run {
                     self.isConnectingCloud = false
                     if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
-                        self.errorMessage = "Échec de connexion Dropbox : \(error.localizedDescription)"
+                        self.errorMessage = String(format: appState.t(.splashDropboxFailedFmt), error.localizedDescription)
                     }
                 }
             }
@@ -1328,7 +1328,7 @@ public struct SplashSetupView: View {
                 await MainActor.run {
                     self.isConnectingCloud = false
                     if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
-                        self.errorMessage = "Échec de connexion Google Drive : \(error.localizedDescription)"
+                        self.errorMessage = String(format: appState.t(.splashGdriveFailedFmt), error.localizedDescription)
                     }
                 }
             }
@@ -1367,7 +1367,7 @@ public struct SplashSetupView: View {
                 await MainActor.run {
                     self.isConnectingCloud = false
                     if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
-                        self.errorMessage = "Échec de connexion Nextcloud : \(error.localizedDescription)"
+                        self.errorMessage = String(format: appState.t(.splashNextcloudFailedFmt), error.localizedDescription)
                     }
                 }
             }
@@ -1405,7 +1405,7 @@ public struct SplashSetupView: View {
             } catch {
                 await MainActor.run {
                     self.isConnectingCloud = false
-                    self.errorMessage = "Échec de connexion Nextcloud : \(error.localizedDescription)"
+                    self.errorMessage = String(format: appState.t(.splashNextcloudFailedFmt), error.localizedDescription)
                 }
             }
         }
@@ -1469,7 +1469,7 @@ public struct SplashSetupView: View {
         appState.storageManager.setProvider(syncedProvider)
 
         do {
-            updateProgress(value: 0.40, label: "Vérification de l'arborescence Cloud...")
+            updateProgress(value: 0.40, label: appState.t(.splashCheckingTree))
 
             try await appState.storageManager.ensureSourceFolderStructure { subProgress, stepText in
                 Task { @MainActor in
@@ -1482,12 +1482,12 @@ public struct SplashSetupView: View {
             self.isFolderValidated = true
             self.appState.currentRootFolderPath = cleanPath
             let displayName = URL(fileURLWithPath: cleanPath).lastPathComponent.isEmpty ? "Racine" : URL(fileURLWithPath: cleanPath).lastPathComponent
-            self.folderStatusMessage = "Dossier Cloud '\(displayName)' initialisé avec succès"
+            self.folderStatusMessage = String(format: appState.t(.splashFolderInitializedFmt), displayName)
 
             // Chargement et vérification élève par élève
             await loadEnvironmentData()
 
-            updateProgress(value: 1.0, label: "Environnement prêt • Ouverture de Droopies...")
+            updateProgress(value: 1.0, label: appState.t(.splashEnvReady))
 
             // Transition immédiate en mode Splashscreen initial, ou fermeture de la modale en mode switcher
             if !isSwitcherMode {

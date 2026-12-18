@@ -238,14 +238,18 @@ public enum StampBorderStyle: String, Codable, CaseIterable, Identifiable, Senda
     public var id: String { rawValue }
 
     public var displayName: String {
+        localizedName(lang: .automatic)
+    }
+
+    public func localizedName(lang: AppSettings.AppLanguage) -> String {
         switch self {
-        case .none: return "Aucun contour"
-        case .cleanFrame: return "Cadre propre"
-        case .handFrame: return "Cadre à main levée"
-        case .handCircle: return "Entouré à main levée"
-        case .seal: return "Sceau rond"
-        case .underline: return "Souligné au stylo"
-        case .highlight: return "Surligné stabilo"
+        case .none: return L10n.t(.stampBorderNone, lang: lang)
+        case .cleanFrame: return L10n.t(.stampBorderCleanFrame, lang: lang)
+        case .handFrame: return L10n.t(.stampBorderHandFrame, lang: lang)
+        case .handCircle: return L10n.t(.stampBorderHandCircle, lang: lang)
+        case .seal: return L10n.t(.stampBorderSeal, lang: lang)
+        case .underline: return L10n.t(.stampBorderUnderline, lang: lang)
+        case .highlight: return L10n.t(.stampBorderHighlight, lang: lang)
         }
     }
 }

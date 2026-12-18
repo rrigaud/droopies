@@ -87,7 +87,7 @@ public struct TeacherMemoSheet: View {
                         VStack(spacing: 12) {
                             ProgressView()
                                 .controlSize(.large)
-                            Text("Génération de l'aperçu du Mémo...")
+                            Text(appState.t(.generatingMemoPreviewDots))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.secondary)
                         }
@@ -99,7 +99,7 @@ public struct TeacherMemoSheet: View {
                             Image(systemName: "person.2.slash")
                                 .font(.system(size: 44))
                                 .foregroundColor(.secondary.opacity(0.5))
-                            Text("Aucun élève à afficher")
+                            Text(appState.t(.noStudentToDisplay))
                                 .font(.headline)
                                 .foregroundColor(.secondary)
                         }
@@ -112,7 +112,7 @@ public struct TeacherMemoSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Fermer") {
+                    Button(appState.t(.actionClose)) {
                         dismiss()
                     }
                 }
@@ -154,7 +154,7 @@ public struct TeacherMemoSheet: View {
                     .foregroundColor(.blue)
                     .clipShape(Capsule())
 
-                Text("élève(s)")
+                Text(appState.t(.studentsUnit))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
             }
@@ -164,7 +164,7 @@ public struct TeacherMemoSheet: View {
                 HStack(spacing: 4) {
                     Image(systemName: "doc.richtext")
                         .font(.caption2)
-                    Text("\(doc.pageCount) page(s) A4")
+                    Text(String(format: appState.t(.a4PagesFmt), doc.pageCount))
                         .font(.system(size: 12, weight: .medium))
                 }
                 .foregroundColor(.secondary)
@@ -260,7 +260,7 @@ public struct TeacherMemoSheet: View {
             cloudServiceName: cloudServiceName,
             cloudFolderPath: activeRootPath
         ) else {
-            showToast("Erreur lors de la génération du PDF.")
+            showToast(appState.t(.pdfGenerationError))
             return
         }
 

@@ -9,6 +9,7 @@
 import SwiftUI
 
 public struct CloudImagePickerSheet: View {
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     public let provider: StorageProvider
     public var onSelect: (Data) -> Void
@@ -74,7 +75,7 @@ public struct CloudImagePickerSheet: View {
                 HStack {
                     Image(systemName: "magnifyingglass")
                         .foregroundColor(.secondary)
-                    TextField("Rechercher un dossier ou image...", text: $searchText)
+                    TextField(appState.t(.searchFolderOrImage), text: $searchText)
                         .textFieldStyle(.plain)
                     if !searchText.isEmpty {
                         Button { searchText = "" } label: {
@@ -98,7 +99,7 @@ public struct CloudImagePickerSheet: View {
                         VStack(spacing: 12) {
                             ProgressView()
                                 .controlSize(.large)
-                            Text("Chargement du dossier Cloud...")
+                            Text(appState.t(.loadingCloudFolder))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.secondary)
                         }
@@ -106,7 +107,7 @@ public struct CloudImagePickerSheet: View {
                         VStack(spacing: 12) {
                             ProgressView()
                                 .controlSize(.large)
-                            Text("Téléchargement de l'image...")
+                            Text(appState.t(.downloadingImageDots))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.secondary)
                         }
@@ -119,7 +120,7 @@ public struct CloudImagePickerSheet: View {
                                 .font(.system(size: 13))
                                 .foregroundColor(.secondary)
                                 .multilineTextAlignment(.center)
-                            Button("Réessayer") {
+                            Button(appState.t(.actionRetry)) {
                                 Task { await loadItems() }
                             }
                             .buttonStyle(.bordered)
@@ -130,10 +131,10 @@ public struct CloudImagePickerSheet: View {
                             Image(systemName: "photo.on.rectangle.angled")
                                 .font(.system(size: 44))
                                 .foregroundColor(.secondary.opacity(0.4))
-                            Text("Aucune image dans ce dossier")
+                            Text(appState.t(.noImageInFolder))
                                 .font(.headline)
                                 .foregroundColor(.secondary)
-                            Text("Sélectionnez un sous-dossier contenant vos images (PNG, JPEG...).")
+                            Text(appState.t(.noImageInFolderHint))
                                 .font(.caption)
                                 .foregroundColor(.secondary.opacity(0.8))
                         }
@@ -142,7 +143,7 @@ public struct CloudImagePickerSheet: View {
                         List {
                             // Section 1 : Images
                             if !filteredImageFiles.isEmpty {
-                                Section("Images disponibles (\(filteredImageFiles.count))") {
+                                Section(String(format: appState.t(.availableImagesFmt), filteredImageFiles.count)) {
                                     ForEach(filteredImageFiles) { file in
                                         Button {
                                             downloadAndSelect(file: file)
@@ -163,7 +164,7 @@ public struct CloudImagePickerSheet: View {
                                                                 .font(.caption2)
                                                                 .foregroundColor(.secondary)
                                                         }
-                                                        Text("Image")
+                                                        Text(appState.t(.imageLabel))
                                                             .font(.caption2.bold())
                                                             .foregroundColor(.purple)
                                                     }
@@ -171,7 +172,7 @@ public struct CloudImagePickerSheet: View {
 
                                                 Spacer()
 
-                                                Text("Choisir")
+                                                Text(appState.t(.actionChoose))
                                                     .font(.system(size: 12, weight: .semibold))
                                                     .padding(.horizontal, 10)
                                                     .padding(.vertical, 5)
@@ -188,7 +189,7 @@ public struct CloudImagePickerSheet: View {
 
                             // Section 2 : Dossiers navigables
                             if !filteredFolders.isEmpty {
-                                Section("Dossiers (\(filteredFolders.count))") {
+                                Section(String(format: appState.t(.foldersCountFmt), filteredFolders.count)) {
                                     ForEach(filteredFolders) { folder in
                                         Button {
                                             currentPath = folder.path
@@ -210,7 +211,7 @@ public struct CloudImagePickerSheet: View {
                                                         .font(.system(size: 14, weight: .medium))
                                                         .foregroundColor(.primary)
 
-                                                    Text("Dossier")
+                                                    Text(appState.t(.folderLabel))
                                                         .font(.caption2)
                                                         .foregroundColor(.secondary)
                                                 }
@@ -236,13 +237,13 @@ public struct CloudImagePickerSheet: View {
                     }
                 }
             }
-            .navigationTitle("Image sur \(cloudName)")
+            .navigationTitle(String(format: appState.t(.imageOnFmt), cloudName))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Fermer") {
+                    Button(appState.t(.actionClose)) {
                         dismiss()
                     }
                 }
@@ -360,7 +361,7 @@ public struct CloudImagePickerSheet: View {
             } catch {
                 await MainActor.run {
                     self.isDownloading = false
-                    self.errorMessage = "Erreur de téléchargement : \(error.localizedDescription)"
+                    self.errorMessage = String(format: appState.t(.imagePickerDownloadErrorFmt), error.localizedDescription)
                 }
             }
         }

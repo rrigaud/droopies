@@ -47,10 +47,10 @@ public struct PasswordGenerationSheet: View {
                     HStack {
                         Image(systemName: "person.2.fill")
                             .foregroundColor(.blue)
-                        Text("Élèves concernés")
+                        Text(appState.t(.concernedStudents))
                             .fontWeight(.medium)
                         Spacer()
-                        Text("\(targetCount) élève(s)")
+                        Text(String(format: appState.t(.targetStudentsCountFmt), targetCount))
                             .font(.subheadline.bold())
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
@@ -60,10 +60,10 @@ public struct PasswordGenerationSheet: View {
                 }
 
                 // Section 2 : Type de mot de passe
-                Section("Type de mot de passe") {
-                    Picker("Méthode", selection: $mode) {
+                Section(appState.t(.passwordTypeSection)) {
+                    Picker(appState.t(.methodLabel), selection: $mode) {
                         ForEach(GenerationMode.allCases) { m in
-                            Text(m.rawValue).tag(m)
+                            Text(m == .words ? appState.t(.pwdSimpleWords) : appState.t(.pwdRandomString)).tag(m)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -72,17 +72,17 @@ public struct PasswordGenerationSheet: View {
                     if mode == .words {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Text("Nombre de mots :")
+                                Text(appState.t(.wordCountLabel))
                                 Spacer()
-                                Text("\(wordCount) mot(s)")
+                                Text(String(format: appState.t(.wordCountFmt), wordCount))
                                     .fontWeight(.bold)
                                     .foregroundColor(.blue)
                             }
 
-                            Picker("Nombre de mots", selection: $wordCount) {
-                                Text("1 mot").tag(1)
-                                Text("2 mots").tag(2)
-                                Text("3 mots").tag(3)
+                            Picker(appState.t(.wordCountLabel), selection: $wordCount) {
+                                Text(appState.t(.wordCount1)).tag(1)
+                                Text(appState.t(.wordCount2)).tag(2)
+                                Text(appState.t(.wordCount3)).tag(3)
                             }
                             .pickerStyle(.segmented)
                             .onChange(of: wordCount) { _, _ in refreshPreview() }
@@ -91,9 +91,9 @@ public struct PasswordGenerationSheet: View {
                     } else {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Text("Longueur de la suite :")
+                                Text(appState.t(.sequenceLengthLabel))
                                 Spacer()
-                                Text("\(Int(randomLength)) caractères")
+                                Text(String(format: appState.t(.charsCountFmt), Int(randomLength)))
                                     .fontWeight(.bold)
                                     .foregroundColor(.blue)
                             }
@@ -101,7 +101,7 @@ public struct PasswordGenerationSheet: View {
                             Slider(value: $randomLength, in: 6...20, step: 1)
                                 .onChange(of: randomLength) { _, _ in refreshPreview() }
 
-                            Text("Les caractères ambigus (0, O, 1, l, I) sont exclus pour éviter toute erreur de frappe.")
+                            Text(appState.t(.ambiguousCharsNote))
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                         }
@@ -110,7 +110,7 @@ public struct PasswordGenerationSheet: View {
                 }
 
                 // Section 3 : Aperçu en direct
-                Section("Aperçu d'un mot de passe généré") {
+                Section(appState.t(.generatedPasswordPreview)) {
                     HStack {
                         Text(livePreview)
                             .font(.system(.title3, design: .monospaced, weight: .bold))
@@ -121,7 +121,7 @@ public struct PasswordGenerationSheet: View {
                         Button {
                             refreshPreview()
                         } label: {
-                            Label("Autre exemple", systemImage: "arrow.clockwise")
+                            Label(appState.t(.anotherExample), systemImage: "arrow.clockwise")
                                 .font(.caption.bold())
                         }
                         .buttonStyle(.bordered)
@@ -130,19 +130,19 @@ public struct PasswordGenerationSheet: View {
                     .padding(.vertical, 4)
                 }
             }
-            .navigationTitle("Générateur de Mots de Passe")
+            .navigationTitle(appState.t(.passwordGeneratorTitle))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Annuler") {
+                    Button(appState.t(.actionCancel)) {
                         dismiss()
                     }
                 }
 
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Appliquer (\(targetCount))") {
+                    Button(String(format: appState.t(.applyCountFmt), targetCount)) {
                         applyGeneratedPasswords()
                     }
                     .font(.body.weight(.bold))

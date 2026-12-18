@@ -33,6 +33,7 @@ struct DroopiesApp: App {
                     }
                 }
             }
+            .environment(appState)
             .environment(\.locale, activeLocale)
             .onChange(of: scenePhase) { _, newPhase in
                 switch newPhase {

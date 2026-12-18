@@ -119,9 +119,9 @@ public struct CloudMigrationSheet: View {
         ScrollView {
             VStack(spacing: 22) {
                 VStack(spacing: 8) {
-                    Text("Choisissez le Cloud source")
+                    Text(appState.t(.migChooseSourceTitle))
                         .font(.title2.bold())
-                    Text("Sélectionnez l'espace Cloud dont vous souhaitez copier les données.")
+                    Text(appState.t(.migChooseSourceSubtitle))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -165,10 +165,10 @@ public struct CloudMigrationSheet: View {
         ScrollView {
             VStack(spacing: 22) {
                 VStack(spacing: 8) {
-                    Text("Choisissez le Cloud de destination")
+                    Text(appState.t(.migChooseDestTitle))
                         .font(.title2.bold())
                     if let sourceProfile {
-                        Text("Les données de « \(sourceProfile.effectiveLabel) » seront copiées vers l'espace sélectionné ci-dessous.")
+                        Text(String(format: appState.t(.migChooseDestSubtitleFmt), sourceProfile.effectiveLabel))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -185,7 +185,7 @@ public struct CloudMigrationSheet: View {
                             isActiveWorkspaceProfile: profile.id == accountStore.activeProfileID,
                             isSelected: targetProfileID == profile.id,
                             accentColor: hasData ? .orange : Color(hex: "10B981"),
-                            disabledReason: isSource ? "Sélectionné comme source" : nil,
+                            disabledReason: isSource ? appState.t(.migSelectedAsSource) : nil,
                             inventory: inventories[profile.id],
                             isLoadingInventory: loadingProfileIDs.contains(profile.id)
                         ) {
@@ -203,9 +203,9 @@ public struct CloudMigrationSheet: View {
                             .font(.title3)
                             .foregroundStyle(.orange)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("« \(targetProfile.effectiveLabel) » contient déjà des données Droopies")
+                            Text(String(format: appState.t(.migDestHasDataTitleFmt), targetProfile.effectiveLabel))
                                 .font(.subheadline.weight(.semibold))
-                            Text("\(targetInv.studentCount) élève(s), \(targetInv.classesCount) classe(s), \(targetInv.activeScansCount) copie(s) en cours et \(targetInv.backupCount) archive(s) seront entièrement remplacés par la copie de la source (vos autres dossiers sur ce Cloud restent intacts).")
+                            Text(String(format: appState.t(.migDestHasDataBodyFmt), targetInv.studentCount, targetInv.classesCount, targetInv.activeScansCount, targetInv.backupCount))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -230,9 +230,9 @@ public struct CloudMigrationSheet: View {
             Image(systemName: "externaldrive.badge.exclamationmark")
                 .font(.system(size: 40))
                 .foregroundStyle(.orange)
-            Text("Deux profils Cloud connectés et configurés sont nécessaires")
+            Text(appState.t(.migNeedTwoProfilesTitle))
                 .font(.headline)
-            Text("Connectez au moins deux services Cloud avec un dossier racine défini dans les Réglages avant de lancer une copie.")
+            Text(appState.t(.migNeedTwoProfilesBody))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -248,9 +248,9 @@ public struct CloudMigrationSheet: View {
         ScrollView {
             VStack(spacing: 22) {
                 VStack(spacing: 8) {
-                    Text("Contenu et confirmation")
+                    Text(appState.t(.migContentConfirmTitle))
                         .font(.title2.bold())
-                    Text("Vérifiez le sens du transfert et les éléments inclus avant de lancer la copie.")
+                    Text(appState.t(.migContentConfirmSubtitle))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -260,16 +260,16 @@ public struct CloudMigrationSheet: View {
                 transferBannerView(maxWidth: 760)
 
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Éléments inclus dans la copie")
+                    Text(appState.t(.migItemsIncluded))
                         .font(.headline)
 
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(Color(hex: "10B981"))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Base élèves, classes, réglages et suivi de progression")
+                            Text(appState.t(.migCoreDataTitle))
                                 .font(.subheadline.weight(.medium))
-                            Text("Copiés systématiquement pour garantir un espace complet et exploitable.")
+                            Text(appState.t(.migCoreDataSubtitle))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -279,9 +279,9 @@ public struct CloudMigrationSheet: View {
 
                     Toggle(isOn: $options.includeActiveEvaluations) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Évaluations en cours (« A corriger »)")
+                            Text(appState.t(.migActiveScansTitle))
                                 .font(.subheadline.weight(.medium))
-                            Text("Copie les PDF et annotations associés en cours de correction.")
+                            Text(appState.t(.migActiveScansSubtitle))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -289,9 +289,9 @@ public struct CloudMigrationSheet: View {
 
                     Toggle(isOn: $options.includeBackupsAndStudentCopies) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Copies archivées et dossiers individuels élèves")
+                            Text(appState.t(.migBackupsTitle))
                                 .font(.subheadline.weight(.medium))
-                            Text("Copie l'historique « Backup » et les copies déposées dans « Eleves ».")
+                            Text(appState.t(.migBackupsSubtitle))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -299,9 +299,9 @@ public struct CloudMigrationSheet: View {
 
                     Toggle(isOn: $options.regenerateStudentShares) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Recréer les liens de partage élèves sur la destination")
+                            Text(appState.t(.migRecreateSharesTitle))
                                 .font(.subheadline.weight(.medium))
-                            Text("Génère de nouveaux liens de partage adaptés au fournisseur de destination.")
+                            Text(appState.t(.migRecreateSharesSubtitle))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -309,9 +309,9 @@ public struct CloudMigrationSheet: View {
 
                     Toggle(isOn: $options.regeneratePortal) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Régénérer le Portail Web sur la destination")
+                            Text(appState.t(.migRegenPortalTitle))
                                 .font(.subheadline.weight(.medium))
-                            Text("Le portail doit être régénéré avec les nouveaux liens de partage élèves.")
+                            Text(appState.t(.migRegenPortalSubtitle))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -332,16 +332,16 @@ public struct CloudMigrationSheet: View {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.title3)
                                 .foregroundStyle(.orange)
-                            Text("Remplacement des données existantes requis")
+                            Text(appState.t(.migReplaceRequiredTitle))
                                 .font(.headline)
                         }
 
-                        Text("La destination « \(targetProfile.effectiveLabel) » (\(targetProfile.folderDisplayLabel)) contient déjà des données Droopies. Pour éviter tout conflit ou mélange, son arborescence Droopies sera réinitialisée avant la copie.")
+                        Text(String(format: appState.t(.migReplaceRequiredBodyFmt), targetProfile.effectiveLabel, targetProfile.folderDisplayLabel))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
 
                         Toggle(isOn: $confirmOverwrite) {
-                            Text("Je confirme vouloir remplacer les données Droopies existantes sur « \(targetProfile.effectiveLabel) »")
+                            Text(String(format: appState.t(.migReplaceConfirmToggleFmt), targetProfile.effectiveLabel))
                                 .font(.subheadline.weight(.semibold))
                         }
                         .tint(.orange)
@@ -442,7 +442,7 @@ public struct CloudMigrationSheet: View {
                 .lineLimit(1)
 
             if let inventory {
-                Text("\(inventory.studentCount) élèves · \(inventory.classesCount) classes · \(inventory.activeScansCount) à corriger · \(inventory.backupCount) archivées")
+                Text(String(format: appState.t(.migInventorySummaryFmt), inventory.studentCount, inventory.classesCount, inventory.activeScansCount, inventory.backupCount))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -490,7 +490,7 @@ public struct CloudMigrationSheet: View {
                             appState.isCloudCopying = false
                             copyErrorMessage = "La copie a été annulée par l'utilisateur."
                         } label: {
-                            Label("Annuler la copie", systemImage: "xmark.circle")
+                            Label(appState.t(.migCancelCopy), systemImage: "xmark.circle")
                         }
                         .buttonStyle(.bordered)
                         .padding(.top, 8)
@@ -503,7 +503,7 @@ public struct CloudMigrationSheet: View {
                         Image(systemName: "exclamationmark.octagon.fill")
                             .font(.system(size: 44))
                             .foregroundStyle(.red)
-                        Text("La copie ne s'est pas terminée")
+                        Text(appState.t(.migCopyIncomplete))
                             .font(.title3.bold())
                         Text(copyErrorMessage)
                             .font(.subheadline)
@@ -512,13 +512,13 @@ public struct CloudMigrationSheet: View {
                             .frame(maxWidth: 500)
 
                         HStack(spacing: 12) {
-                            Button("Modifier les options") {
+                            Button(appState.t(.migEditOptions)) {
                                 self.copyErrorMessage = nil
                                 appState.cloudCopyStep = 3
                             }
                             .buttonStyle(.bordered)
 
-                            Button("Réessayer") {
+                            Button(appState.t(.actionRetry)) {
                                 startCopy()
                             }
                             .buttonStyle(.borderedProminent)
@@ -534,25 +534,25 @@ public struct CloudMigrationSheet: View {
                             .foregroundStyle(Color(hex: "10B981"))
 
                         VStack(spacing: 6) {
-                            Text("Copie terminée avec succès")
+                            Text(appState.t(.migCopySuccessTitle))
                                 .font(.title2.bold())
-                            Text("« \(targetProfile.effectiveLabel) » (\(targetProfile.providerType.displayName) › \(targetProfile.folderDisplayLabel)) est prêt.")
+                            Text(String(format: appState.t(.migCopySuccessReadyFmt), targetProfile.effectiveLabel, targetProfile.providerType.displayName, targetProfile.folderDisplayLabel))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
                         }
 
                         VStack(spacing: 10) {
-                            reportRow(label: "Élèves migrés", value: "\(report.migratedStudentsCount)")
-                            reportRow(label: "Évaluations en cours copiées", value: "\(report.copiedActiveScansCount)")
-                            reportRow(label: "Copies archivées (Backup)", value: "\(report.copiedBackupsCount)")
-                            reportRow(label: "Fichiers dans dossiers élèves", value: "\(report.copiedStudentFilesCount)")
-                            reportRow(label: "Fichiers d'annotations", value: "\(report.copiedAnnotationsCount)")
-                            reportRow(label: "Liens de partage recréés", value: "\(report.regeneratedSharesCount)")
+                            reportRow(label: appState.t(.migMigratedStudents), value: "\(report.migratedStudentsCount)")
+                            reportRow(label: appState.t(.migCopiedActiveScans), value: "\(report.copiedActiveScansCount)")
+                            reportRow(label: appState.t(.migArchivedCopies), value: "\(report.copiedBackupsCount)")
+                            reportRow(label: appState.t(.migStudentFiles), value: "\(report.copiedStudentFilesCount)")
+                            reportRow(label: appState.t(.annotationsFilesLabel), value: "\(report.copiedAnnotationsCount)")
+                            reportRow(label: appState.t(.migShareLinksRecreated), value: "\(report.regeneratedSharesCount)")
                             if report.shareWarningsCount > 0 {
-                                reportRow(label: "Avertissements de partage", value: "\(report.shareWarningsCount)")
+                                reportRow(label: appState.t(.shareWarningsLabel), value: "\(report.shareWarningsCount)")
                             }
-                            reportRow(label: "Portail Web régénéré", value: report.portalRegenerated ? "Oui" : "Non")
+                            reportRow(label: appState.t(.migWebPortalRegenerated), value: report.portalRegenerated ? appState.t(.yesLabel) : appState.t(.noLabel))
                         }
                         .padding(18)
                         .frame(maxWidth: 520)
@@ -562,7 +562,7 @@ public struct CloudMigrationSheet: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "internaldrive.fill")
                                     .foregroundStyle(Color(hex: "10B981"))
-                                Text("Votre espace actif « \(targetProfile.effectiveLabel) » et son cache local sont à jour.")
+                                Text(String(format: appState.t(.migActiveSpaceUpToDateFmt), targetProfile.effectiveLabel))
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle(.secondary)
                             }
@@ -580,7 +580,7 @@ public struct CloudMigrationSheet: View {
                                         } else {
                                             Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
                                         }
-                                        Text("Basculer maintenant sur « \(targetProfile.effectiveLabel) »")
+                                        Text(String(format: appState.t(.migSwitchNowFmt), targetProfile.effectiveLabel))
                                     }
                                     .frame(maxWidth: 360)
                                 }
@@ -588,7 +588,7 @@ public struct CloudMigrationSheet: View {
                                 .tint(.blue)
                                 .disabled(isSwitchingToTarget)
 
-                                Text("Votre espace actif actuel reste inchangé tant que vous ne basculez pas sur « \(targetProfile.effectiveLabel) ».")
+                                Text(String(format: appState.t(.migActiveSpaceUnchangedFmt), targetProfile.effectiveLabel))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -698,8 +698,8 @@ public struct CloudMigrationSheet: View {
         appState.isCloudCopyCompleted = false
         progress = CloudMigrationProgress(
             fraction: 0.01,
-            phaseTitle: "Préparation de la copie",
-            detail: "Connexion à « \(sourceProfile.effectiveLabel) » et « \(targetProfile.effectiveLabel) »…"
+            phaseTitle: appState.t(.migPrepCopyTitle),
+            detail: String(format: appState.t(.migConnectingAccountsFmt), sourceProfile.effectiveLabel, targetProfile.effectiveLabel)
         )
 
         let sourceProvider = accountStore.makeProvider(for: sourceProfile)
@@ -755,8 +755,8 @@ public struct CloudMigrationSheet: View {
                     await MainActor.run {
                         progress = CloudMigrationProgress(
                             fraction: 1.0,
-                            phaseTitle: "Copie et mise en cache terminées !",
-                            detail: "Espace « \(targetProfile.effectiveLabel) » prêt à l'emploi"
+                            phaseTitle: appState.t(.migCopyCacheComplete),
+                            detail: String(format: appState.t(.migSpaceReadyFmt), targetProfile.effectiveLabel)
                         )
                     }
                 }
@@ -777,7 +777,7 @@ public struct CloudMigrationSheet: View {
             } catch is CancellationError {
                 await MainActor.run {
                     appState.isCloudCopying = false
-                    copyErrorMessage = "La copie a été annulée."
+                    copyErrorMessage = appState.t(.migCopyCancelled)
                 }
             } catch {
                 await MainActor.run {
@@ -803,6 +803,7 @@ public struct CloudMigrationSheet: View {
 // MARK: - Grande Carte Liquid Glass de Sélection d'un Cloud
 
 private struct CloudCopySelectionCard: View {
+    @Environment(AppState.self) private var appState
     let profile: CloudAccountProfile
     let isActiveWorkspaceProfile: Bool
     let isSelected: Bool
@@ -826,7 +827,7 @@ private struct CloudCopySelectionCard: View {
                                 .lineLimit(1)
 
                             if isActiveWorkspaceProfile {
-                                Text("Actif")
+                                Text(appState.t(.badgeActive))
                                     .font(.caption2.weight(.semibold))
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
@@ -870,7 +871,7 @@ private struct CloudCopySelectionCard: View {
                     HStack(spacing: 8) {
                         ProgressView()
                             .controlSize(.small)
-                        Text("Analyse des données…")
+                        Text(appState.t(.analyzingDataDots))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -879,10 +880,10 @@ private struct CloudCopySelectionCard: View {
                 } else if let inventory {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) {
-                            statPill(icon: "person.2", value: inventory.studentCount, label: "élèves")
-                            statPill(icon: "building.2", value: inventory.classesCount, label: "classes")
-                            statPill(icon: "pencil.and.outline", value: inventory.activeScansCount, label: "à corriger")
-                            statPill(icon: "archivebox", value: inventory.backupCount, label: "archivées")
+                            statPill(icon: "person.2", value: inventory.studentCount, label: appState.t(.migStudentsUnit))
+                            statPill(icon: "building.2", value: inventory.classesCount, label: appState.t(.classesLabel).lowercased())
+                            statPill(icon: "pencil.and.outline", value: inventory.activeScansCount, label: appState.t(.migToGradeUnit))
+                            statPill(icon: "archivebox", value: inventory.backupCount, label: appState.t(.migArchivedUnit))
                         }
 
                         LazyVGrid(
@@ -893,10 +894,10 @@ private struct CloudCopySelectionCard: View {
                             alignment: .leading,
                             spacing: 6
                         ) {
-                            statPill(icon: "person.2", value: inventory.studentCount, label: "élèves")
-                            statPill(icon: "building.2", value: inventory.classesCount, label: "classes")
-                            statPill(icon: "pencil.and.outline", value: inventory.activeScansCount, label: "à corriger")
-                            statPill(icon: "archivebox", value: inventory.backupCount, label: "archivées")
+                            statPill(icon: "person.2", value: inventory.studentCount, label: appState.t(.migStudentsUnit))
+                            statPill(icon: "building.2", value: inventory.classesCount, label: appState.t(.classesLabel).lowercased())
+                            statPill(icon: "pencil.and.outline", value: inventory.activeScansCount, label: appState.t(.migToGradeUnit))
+                            statPill(icon: "archivebox", value: inventory.backupCount, label: appState.t(.migArchivedUnit))
                         }
                     }
                 }
