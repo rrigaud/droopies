@@ -1,84 +1,113 @@
-# 🐶 Droopies — Studio de Correction & Distribution de Copies
+<p align="center">
+  <img src="docs/assets/app-icon.png" alt="Logo Droopies" width="120" style="border-radius: 26px;">
+</p>
 
-> **Application native Universal (iPadOS & macOS) écrite en Swift 6 & SwiftUI**  
-> Successeur moderne de Droopy, conçu « iPad-First » avec Apple Pencil et le Neural Engine d'Apple.
+<h1 align="center">Droopies</h1>
 
----
+<p align="center">
+  <strong>Studio natif de correction PDF & retour élèves pour enseignants (iPadOS & macOS)</strong><br>
+  <em>« Grâce à Droopies, j'en viens presque à aimer corriger mes copies… »</em>
+</p>
 
-## ✨ Points Forts & Philosophie
+<p align="center">
+  <img src="https://img.shields.io/badge/iPadOS-17%2B-0ea5e9?style=flat-square&logo=apple" alt="iPadOS 17+">
+  <img src="https://img.shields.io/badge/macOS-14%2B-1e293b?style=flat-square&logo=apple" alt="macOS 14+">
+  <img src="https://img.shields.io/badge/Swift-SwiftUI-f97316?style=flat-square&logo=swift" alt="SwiftUI">
+  <img src="https://img.shields.io/badge/Cloud-Dropbox%20%7C%20Google%20Drive%20%7C%20Nextcloud-10b981?style=flat-square" alt="Multi-Cloud">
+  <img src="https://img.shields.io/badge/Langues-6-8b5cf6?style=flat-square" alt="6 langues">
+  <img src="https://img.shields.io/badge/Licence-GPLv3-64748b?style=flat-square" alt="GPLv3">
+</p>
 
-- **✏️ Correction au Stylet 120 Hz ProMotion (PencilKit)** : Corrigez vos paquets de copies scannées directement sur iPad avec votre Apple Pencil (annotations vectorielles non-destructives, gomme, surligneur, rejet de paume).
-- **✂️ Découpage Intelligent** : Découpe automatique des gros fichiers PDF issus du photocopieur avec calcul du ratio de pages par élève.
-- **🔍 Reconnaissance Manuscrite Locale (Apple Vision OCR)** : Le Neural Engine de la puce Apple Silicon identifie automatiquement le nom écrit à la main en haut de la copie et le compare avec l'effectif de la classe (algorithme de Levenshtein).
-- **📋 Export Pronote & Tableur en 1 Clic** : Copiez d'un tap l'ensemble des notes de la classe au format tabulé prêt à coller dans Excel, Numbers ou Pronote.
-- **☁️ Multi-Cloud & Envoi en Arrière-Plan** : Distribue les copies dans les dossiers respectifs des élèves sur Dropbox, Nextcloud / Apps Éducation ou Stockage Local. Grâce à `URLSession.background`, l'iPad poursuit l'envoi même lorsque l'application est fermée.
-- **🔒 Confidentialité RGPD & Zero-Knowledge** : Traitement 100 % en local sur l'appareil. Les élèves accèdent à leurs copies via une empreinte chiffrée SHA-256 sans qu'aucun serveur central n'ait accès à leurs données.
-
----
-
-## 🧭 Le Workflow Enseignant en 3 Étapes
-
-```text
-┌───────────────────────────────────────────────────────────────┐
-│         FLUX QUOTIDIEN DE CORRECTION DROPIES (4 ÉTAPES)       │
-└───────────────────────────────────────────────────────────────┘
-  │
-  ├── 1️⃣ ÉTAPE 1 : ATELIER STYLET (Apple Pencil & Multitâche)
-  │   Correction asynchrone de plusieurs paquets dans `Evaluations/A corriger/`
-  │   Marquage d'un scan terminé avec le préfixe `CORRIGE_`
-  │
-  ├── 2️⃣ ÉTAPE 2 : CHARGEMENT DES COPIES & MODE RATTRAPAGE
-  │   Pré-sélection automatique des scans `CORRIGE_`
-  │   OU Sélection d'une évaluation déjà distribuée (`Evaluations/Backup/`) pour les absents
-  │   Auto-remplissage de la Classe, Date et Titre
-  │
-  ├── 3️⃣ ÉTAPE 3 : DÉCOUPAGE & IDENTIFICATION (Vision OCR)
-  │   Filtrage intelligent : ne propose que les élèves sans note/sans copie en mode rattrapage
-  │   Lecture manuscrite du nom (Apple Vision) + Saisie de note ultra-rapide au clavier
-  │
-  └── 4️⃣ ÉTAPE 4 : DISTRIBUTION & SYNTHÈSE (Cloud Background)
-      Moyenne de classe, min/max ➔ Export Pronote en 1 clic
-      Fusion automatique du PDF avec le Backup existant (ajout des copies des absents)
-      Envoi silencieux vers les dossiers élèves sur le Cloud
-```
+<p align="center">
+  <a href="https://rrigaud.github.io/droopies/"><strong>🌐 Site vitrine</strong></a> ·
+  <a href="https://rrigaud.github.io/droopies/privacy.html">Politique de confidentialité</a> ·
+  <a href="https://rrigaud.github.io/droopies/support.html">Support & FAQ</a>
+</p>
 
 ---
 
-## 📁 Structure du Projet
+## Aperçu
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/img/ipad-evaluations.jpg" alt="Mosaïque des évaluations sur iPad" width="100%">
+      <br><sub><strong>Mosaïque des évaluations (iPadOS)</strong> — filtres, recherche et progression</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/img/ipad-correction-corrigee.jpg" alt="Copie corrigée à 100 % sur iPad" width="100%">
+      <br><sub><strong>Studio de correction (100 %)</strong> — tampons, stickers et bouton Distribuer vert</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/img/ipad-portail.jpg" alt="Portail Élèves chiffré AES-256" width="100%">
+      <br><sub><strong>Portail Élèves AES-256</strong> — aperçu en direct et mode mot de passe seul</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/img/mac-correction.jpg" alt="Atelier de correction sur macOS" width="100%">
+      <br><sub><strong>Atelier natif sur macOS</strong> — mêmes annotations synchronisées via sidecar</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## ✨ Fonctionnalités principales
+
+- **✍️ Annotation Apple Pencil & Outils manuscrits** : stylet, surligneur, effaceur, zones de texte avec **polices manuscrites embarquées** (*Homemade Apple, Caveat, Kalam, Dancing Script, Patrick Hand*), **tampons personnalisables** avec contours à main levée et **stickers PNG** réordonnables.
+- **☁️ Multi-Cloud & Cache Hors-Ligne** : connexion directe à **Dropbox**, **Google Drive** (scope restreint non sensible `drive.file`) et **Nextcloud / Nuage Éducation** (WebDAV), avec profils multi-comptes et synchronisation automatique en arrière-plan.
+- **⚡ Fichiers Sidecar légers** : les annotations sont sauvegardées dans `Configuration/Annotations/*.annotations.json` — synchronisation quasi instantanée entre iPad et Mac sans réécrire à chaque trait les gros PDF.
+- **🔐 Portail Élèves chiffré AES-GCM 256 bits** : génération en 1 clic d'un portail web statique autonome (HTML / CSS / WebCrypto JS), personnalisable (*Émeraude* / *Azur*, titre, icône), avec option **mot de passe seul** (pratique pour les parents et le RGPD).
+- **🏷️ Gestion des élèves, CSV & QR Codes** : import CSV guidé avec détection de doublons, génération de mots de passe mémorisables, planches d'**étiquettes QR** et **mémo enseignant** PDF.
+- **🎯 Mode Démo 100 % local intégré** : découverte en 1 clic sans compte Cloud grâce à un bac à sable local isolé contenant **5 classes fictives (138 personnalités historiques décédées)** et **5 évaluations PDF de 2 pages par élève** déjà annotées de façon interactive.
+- **🌍 Multilingue (6 langues)** : Français (France), Français (Canada), English, Español, Italiano et Deutsch.
+
+---
+
+## 🧭 Le workflow en 4 étapes
+
+1. **Import & Mosaïque** — Déposez vos paquets PDF dans `Evaluations/A corriger/`. Filtrez par classe ou statut (*À corriger, En cours, Corrigées*) et reprenez instantanément là où vous vous êtes arrêté.
+2. **Correction annotée** — Annotez au stylet ou au doigt, posez vos tampons favoris et commentaires manuscrits. Le bouton **Distribuer** passe au vert dès que l'évaluation atteint 100 %.
+3. **Découpage & Identification** — Associez chaque copie à un élève (avec assistance OCR locale Apple Vision) et saisissez les notes rapidement. Export CSV ou copier-coller riche vers Excel, Numbers ou Notion.
+4. **Distribution & Portail** — Chaque élève reçoit son PDF dans son dossier Cloud dédié, avec archivage Backup automatique et portail web chiffré prêt à publier.
+
+---
+
+## 🔒 Confidentialité & RGPD
+
+- **Zéro serveur tiers** : Droopies communique uniquement avec le stockage Cloud choisi par l'enseignant (ou reste en local en mode Démo).
+- **Zéro traceur, zéro publicité, zéro télémétrie** (`NSPrivacyTracking = false`, manifeste `Resources/PrivacyInfo.xcprivacy` inclus).
+- **Chiffrement côté client** : les données d'accès du portail web élèves sont chiffrées en **AES-GCM 256 bits** (PBKDF2 SHA-256).
+
+---
+
+## 📁 Structure du projet
 
 ```text
 Droopies/
-├── App/
-│   └── DroopiesApp.swift                 # Point d'entrée principal (@main)
-├── Models/                              # Modèles métier compatibles eleves.json & settings.json
-│   ├── Student.swift
-│   ├── ClassGroup.swift
-│   ├── StudentCopy.swift
-│   ├── Evaluation.swift
-│   └── AppSettings.swift
-├── Services/                            # Moteurs locaux & connecteurs
-│   ├── Storage/                         # Local, Dropbox v2 REST, Nextcloud WebDAV
-│   ├── PDFEngine/                       # Découpage, compression & CoreGraphics
-│   └── OCREngine/                       # Apple Vision & Fuzzy Match Levenshtein
-├── ViewModels/
-│   └── AppState.swift                   # État réactif global (@Observable)
-├── Views/                               # Interfaces natives SwiftUI
-│   ├── MainSplitView.swift              # Navigation adaptative
-│   ├── Components/                      # Badges, Cartes KPI, PDFKitView, PencilCanvasOverlay, QR Code
-│   ├── Correction/                      # Stepper des 3 étapes (Studio, Identification, Distribution)
-│   ├── Students/                        # Gestion élèves, Assistant CSV, Étiquettes découpables
-│   ├── Portal/                          # Réglages & thèmes du portail web
-│   └── Settings/                        # Configuration dossiers & Cloud
-└── Logo/                                # Déclinaisons graphiques de la mascotte Low-Poly
+├── App/                  # Point d'entrée SwiftUI (@main DroopiesApp.swift)
+├── Models/               # Modèles métier, réglages et moteur L10n (6 langues)
+├── Services/
+│   ├── Demo/             # Générateur local du mode Démo (138 élèves, 5 PDF vectoriels)
+│   ├── Network/          # Surveillance réseau (NetworkMonitor)
+│   ├── OCREngine/        # Reconnaissance locale Apple Vision & matching élèves
+│   ├── PDFEngine/        # Découpage PDF, étiquettes QR et mémo enseignant
+│   ├── PortalEngine/     # Générateur de portail web statique chiffré AES-256
+│   └── Storage/          # Local, Dropbox, Google Drive, Nextcloud & sync hors-ligne
+├── ViewModels/           # État global réactif (@Observable AppState)
+├── Views/                # Interfaces natives SwiftUI (iPadOS & macOS)
+├── Resources/            # Assets, polices manuscrites, stickers PNG, Info.plist, PrivacyInfo.xcprivacy
+└── docs/                 # Site vitrine GitHub Pages (index.html, privacy.html, support.html)
 ```
 
 ---
 
-## 🛠️ Configuration & Pré-requis
+## 🛠️ Pré-requis techniques
 
-- **iPadOS** 17.0+ (Optimisé pour iPad Pro / iPad Air avec Apple Pencil)
-- **macOS** 14.0+ Sonoma / Sequoia (Puce Apple Silicon M1/M2/M3/M4)
-- **Xcode** 15.0+ ou 16.0+ avec Swift 6
+- **iPadOS 17.0+** (optimisé pour iPad avec Apple Pencil)
+- **macOS 14.0+** (Sonoma / Sequoia)
+- **Xcode 16+** (Swift 6)
 
 ---
 
