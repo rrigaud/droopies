@@ -63,6 +63,18 @@
     <!-- Hero -->
     <section class="hero">
       <div class="container">
+        <div style="display: flex; justify-content: center;">
+          <div id="fusion-stage" class="fusion-stage" role="button" tabindex="0" aria-label="Animation DROp + cOPIES en DROOPIES">
+            <span class="fusion-word">
+              <span class="keep-dro">DRO</span><span class="drop-letter">p</span>
+            </span>
+            <span class="fusion-plus" aria-hidden="true">+</span>
+            <span class="fusion-word">
+              <span class="drop-letter">c</span><span class="keep-opies">OPIES</span>
+            </span>
+          </div>
+        </div>
+
         <div class="bubble">
           <span style="font-size: 20px;" aria-hidden="true">☕</span>
           <span class="bubble-quote" data-i18n="hero_quote">« Grâce à Droopies, j'en viens presque à aimer corriger mes copies… »</span>
@@ -532,6 +544,34 @@
       syncLoginToggleLabel();
     });
     window.addEventListener('droopies:langchange', syncLoginToggleLabel);
+
+    // Interactive infinite DROp + cOPIES -> DROOPIES Fusion loop
+    const fusionStage = document.getElementById('fusion-stage');
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let isMerged = false;
+    let fusionTimer = null;
+    function setFusion(merged) {
+      isMerged = merged;
+      fusionStage.classList.toggle('merged', isMerged);
+    }
+    function scheduleNextFusion() {
+      if (reduceMotion) return;
+      clearTimeout(fusionTimer);
+      const delay = isMerged ? 1950 : 2200;
+      fusionTimer = setTimeout(() => {
+        setFusion(!isMerged);
+        scheduleNextFusion();
+      }, delay);
+    }
+    function toggleFusion() {
+      setFusion(!isMerged);
+      scheduleNextFusion();
+    }
+    fusionStage.addEventListener('click', toggleFusion);
+    fusionStage.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleFusion(); }
+    });
+    scheduleNextFusion();
   </script>
 </body>
 </html>

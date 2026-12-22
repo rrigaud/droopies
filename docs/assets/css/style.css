@@ -332,7 +332,7 @@ main {
 
 /* Hero */
 .hero {
-  padding: 58px 0 46px;
+  padding: 36px 0 46px;
   text-align: center;
 }
 
@@ -672,6 +672,101 @@ main {
   border-radius: 12px;
   width: 100%;
   border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+/* Hero Top Infinite Fusion Animation (DROp + cOPIES ⇄ DROOPIES) */
+.fusion-stage {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Display", system-ui, sans-serif;
+  font-weight: 900;
+  font-size: clamp(32px, 5.4vw, 54px);
+  letter-spacing: 0.025em;
+  line-height: 1.05;
+  margin: 0 auto 22px;
+  user-select: none;
+  cursor: pointer;
+}
+
+.fusion-word {
+  display: inline-flex;
+  align-items: baseline;
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.keep-dro {
+  color: #34d399;
+  text-shadow: 0 0 28px rgba(16, 185, 129, 0.35);
+}
+
+.keep-opies {
+  background: linear-gradient(110deg, #2dd4bf, #38bdf8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 20px rgba(56, 189, 248, 0.28));
+}
+
+.drop-letter,
+.fusion-plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: max-width 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.45s ease,
+              transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+              margin 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.drop-letter {
+  color: rgba(148, 163, 184, 0.68);
+  font-weight: 600;
+  font-size: 0.86em;
+  text-decoration: line-through;
+  text-decoration-color: rgba(244, 63, 94, 0.7);
+  text-decoration-thickness: 3px;
+  max-width: 1.1em;
+  opacity: 0.85;
+}
+
+.fusion-plus {
+  font-size: 0.42em;
+  font-weight: 800;
+  color: #5eead4;
+  background: rgba(20, 184, 166, 0.16);
+  border: 1px solid rgba(45, 212, 191, 0.38);
+  border-radius: 999px;
+  width: 1.85em;
+  height: 1.85em;
+  margin: 0 0.42em;
+  max-width: 2.2em;
+  opacity: 1;
+}
+
+.fusion-stage.merged .drop-letter {
+  max-width: 0;
+  opacity: 0;
+  transform: translateY(10px) scale(0.4);
+  margin: 0;
+}
+
+.fusion-stage.merged .fusion-plus {
+  max-width: 0;
+  width: 0;
+  margin: 0;
+  opacity: 0;
+  border-width: 0;
+  transform: scale(0.2);
+}
+
+.fusion-stage.merged .keep-dro {
+  text-shadow: 0 0 36px rgba(16, 185, 129, 0.55);
+}
+
+.fusion-stage.merged .keep-opies {
+  filter: drop-shadow(0 0 28px rgba(56, 189, 248, 0.48));
 }
 
 /* Sections */
