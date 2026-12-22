@@ -860,6 +860,22 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case yesLabel = "yes_label"
     case noLabel = "no_label"
     case chooseFolderAction = "choose_folder_action"
+
+    // MARK: - Mode Démo Local
+    case tryDemoButton = "try_demo_button"
+    case tryDemoSubtitle = "try_demo_subtitle"
+    case demoBadge = "demo_badge"
+    case demoBannerText = "demo_banner_text"
+    case demoBannerTextShort = "demo_banner_text_short"
+    case demoConnectCloudButton = "demo_connect_cloud_button"
+    case demoResetButton = "demo_reset_button"
+    case demoResetConfirmTitle = "demo_reset_confirm_title"
+    case demoResetConfirmMessage = "demo_reset_confirm_message"
+    case demoSidebarTitle = "demo_sidebar_title"
+    case demoSidebarSubtitle = "demo_sidebar_subtitle"
+    case demoLoadingTitle = "demo_loading_title"
+    case demoLoadingSubtitle = "demo_loading_subtitle"
+    case demoOfflineHint = "demo_offline_hint"
 }
 
 public struct L10n: Sendable {
@@ -1690,7 +1706,22 @@ public struct L10n: Sendable {
             .manualNextcloudConnection: "Connexion manuelle (Mot de passe d'application)",
             .yesLabel: "Oui",
             .noLabel: "Non",
-            .chooseFolderAction: "Choisir ce dossier"
+            .chooseFolderAction: "Choisir ce dossier",
+
+            .tryDemoButton: "Essayer la démo (sans compte Cloud)",
+            .tryDemoSubtitle: "Explorez Droopies avec 5 classes fictives et des copies pré-remplies en local.",
+            .demoBadge: "Démo",
+            .demoBannerText: "Données fictives stockées localement sur cet appareil",
+            .demoBannerTextShort: "Données fictives en local",
+            .demoConnectCloudButton: "Connecter un Cloud",
+            .demoResetButton: "Réinitialiser la démo",
+            .demoResetConfirmTitle: "Réinitialiser la démo ?",
+            .demoResetConfirmMessage: "Toutes vos modifications locales de démonstration seront remplacées par les 5 classes et évaluations d'origine.",
+            .demoSidebarTitle: "Mode Démo",
+            .demoSidebarSubtitle: "Stockage local fictif",
+            .demoLoadingTitle: "Préparation de la démo...",
+            .demoLoadingSubtitle: "Génération des 5 classes et des copies d'exemple...",
+            .demoOfflineHint: "Fonctionne aussi hors ligne avec des données fictives locales."
         ],
 
         // ==========================================
@@ -2519,7 +2550,22 @@ public struct L10n: Sendable {
             .manualNextcloudConnection: "Connexion manuelle (Mot de passe d'application)",
             .yesLabel: "Oui",
             .noLabel: "Non",
-            .chooseFolderAction: "Choisir ce dossier"
+            .chooseFolderAction: "Choisir ce dossier",
+
+            .tryDemoButton: "Essayer la démo (sans compte)",
+            .tryDemoSubtitle: "Explorez Droopies avec 5 groupes fictifs et des copies préremplies en local.",
+            .demoBadge: "Démo",
+            .demoBannerText: "Données fictives enregistrées localement sur cet appareil",
+            .demoBannerTextShort: "Données fictives locales",
+            .demoConnectCloudButton: "Connecter un nuage",
+            .demoResetButton: "Réinitialiser la démo",
+            .demoResetConfirmTitle: "Réinitialiser la démo ?",
+            .demoResetConfirmMessage: "Toutes vos modifications locales de démonstration seront remplacées par les 5 groupes et évaluations d'origine.",
+            .demoSidebarTitle: "Mode Démo",
+            .demoSidebarSubtitle: "Stockage local fictif",
+            .demoLoadingTitle: "Préparation de la démo...",
+            .demoLoadingSubtitle: "Génération des 5 groupes et des copies d'exemple...",
+            .demoOfflineHint: "Fonctionne aussi hors ligne avec des données fictives locales."
         ],
 
         // ==========================================
@@ -3348,7 +3394,22 @@ public struct L10n: Sendable {
             .manualNextcloudConnection: "Manual connection (App password)",
             .yesLabel: "Yes",
             .noLabel: "No",
-            .chooseFolderAction: "Choose this folder"
+            .chooseFolderAction: "Choose this folder",
+
+            .tryDemoButton: "Try Demo (no Cloud account)",
+            .tryDemoSubtitle: "Explore Droopies locally with 5 sample classes and pre-filled papers.",
+            .demoBadge: "Demo",
+            .demoBannerText: "Sample data stored locally on this device",
+            .demoBannerTextShort: "Local sample data",
+            .demoConnectCloudButton: "Connect Cloud",
+            .demoResetButton: "Reset demo",
+            .demoResetConfirmTitle: "Reset demo data?",
+            .demoResetConfirmMessage: "All local demo changes will be replaced with the original 5 classes and sample assessments.",
+            .demoSidebarTitle: "Demo Mode",
+            .demoSidebarSubtitle: "Local sample storage",
+            .demoLoadingTitle: "Preparing demo...",
+            .demoLoadingSubtitle: "Generating 5 classes and sample PDF papers...",
+            .demoOfflineHint: "Also works offline using local sample data."
         ],
 
         // ==========================================
@@ -4177,7 +4238,22 @@ public struct L10n: Sendable {
             .manualNextcloudConnection: "Conexión manual (Contraseña de aplicación)",
             .yesLabel: "Sí",
             .noLabel: "No",
-            .chooseFolderAction: "Elegir esta carpeta"
+            .chooseFolderAction: "Elegir esta carpeta",
+
+            .tryDemoButton: "Probar la demo (sin cuenta en la nube)",
+            .tryDemoSubtitle: "Explora Droopies en local con 5 clases ficticias y exámenes de ejemplo.",
+            .demoBadge: "Demo",
+            .demoBannerText: "Datos ficticios guardados localmente en este dispositivo",
+            .demoBannerTextShort: "Datos ficticios locales",
+            .demoConnectCloudButton: "Conectar nube",
+            .demoResetButton: "Restablecer demo",
+            .demoResetConfirmTitle: "¿Restablecer la demo?",
+            .demoResetConfirmMessage: "Todos los cambios locales de la demo se reemplazarán por las 5 clases y evaluaciones originales.",
+            .demoSidebarTitle: "Modo Demo",
+            .demoSidebarSubtitle: "Almacenamiento local ficticio",
+            .demoLoadingTitle: "Preparando la demo...",
+            .demoLoadingSubtitle: "Generando las 5 clases y los exámenes de ejemplo...",
+            .demoOfflineHint: "También funciona sin conexión con datos ficticios locales."
         ],
 
         // ==========================================
@@ -5006,7 +5082,22 @@ public struct L10n: Sendable {
             .manualNextcloudConnection: "Connessione manuale (Password per l'app)",
             .yesLabel: "Sì",
             .noLabel: "No",
-            .chooseFolderAction: "Scegli questa cartella"
+            .chooseFolderAction: "Scegli questa cartella",
+
+            .tryDemoButton: "Prova la demo (senza account Cloud)",
+            .tryDemoSubtitle: "Esplora Droopies in locale con 5 classi fittizie e compiti di esempio.",
+            .demoBadge: "Demo",
+            .demoBannerText: "Dati fittizi salvati localmente su questo dispositivo",
+            .demoBannerTextShort: "Dati fittizi locali",
+            .demoConnectCloudButton: "Connetti Cloud",
+            .demoResetButton: "Ripristina demo",
+            .demoResetConfirmTitle: "Ripristinare la demo?",
+            .demoResetConfirmMessage: "Tutte le modifiche locali della demo verranno sostituite con le 5 classi e verifiche originali.",
+            .demoSidebarTitle: "Modalità Demo",
+            .demoSidebarSubtitle: "Archivio locale fittizio",
+            .demoLoadingTitle: "Preparazione demo...",
+            .demoLoadingSubtitle: "Generazione delle 5 classi e dei compiti di esempio...",
+            .demoOfflineHint: "Funziona anche offline con dati fittizi locali."
         ],
 
         // ==========================================
@@ -5835,7 +5926,22 @@ public struct L10n: Sendable {
             .manualNextcloudConnection: "Manuelle Verbindung (App-Passwort)",
             .yesLabel: "Ja",
             .noLabel: "Nein",
-            .chooseFolderAction: "Diesen Ordner wählen"
+            .chooseFolderAction: "Diesen Ordner wählen",
+
+            .tryDemoButton: "Demo testen (ohne Cloud-Konto)",
+            .tryDemoSubtitle: "Entdecke Droopies lokal mit 5 Beispielklassen und fertigen Arbeiten.",
+            .demoBadge: "Demo",
+            .demoBannerText: "Beispieldaten lokal auf diesem Gerät gespeichert",
+            .demoBannerTextShort: "Lokale Beispieldaten",
+            .demoConnectCloudButton: "Cloud verbinden",
+            .demoResetButton: "Demo zurücksetzen",
+            .demoResetConfirmTitle: "Demo zurücksetzen?",
+            .demoResetConfirmMessage: "Alle lokalen Demo-Änderungen werden durch die ursprünglichen 5 Klassen und Arbeiten ersetzt.",
+            .demoSidebarTitle: "Demo-Modus",
+            .demoSidebarSubtitle: "Lokaler Beispielspeicher",
+            .demoLoadingTitle: "Demo wird vorbereitet...",
+            .demoLoadingSubtitle: "5 Klassen und Beispiel-PDFs werden erstellt...",
+            .demoOfflineHint: "Funktioniert auch offline mit lokalen Beispieldaten."
         ]
     ]
 

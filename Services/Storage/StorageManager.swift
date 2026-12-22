@@ -20,6 +20,15 @@ public final class StorageManager: @unchecked Sendable {
     public let localCacheURL: URL
     public let localCacheProvider: LocalStorageProvider
 
+    /// Cache local effectif : redirige vers le dossier local actif (ex. mode Démo) afin de ne jamais
+    /// mélanger les données de démonstration avec le cache Cloud réel.
+    public var effectiveCacheProvider: LocalStorageProvider {
+        if let local = activeProvider as? LocalStorageProvider, local.rootURL != nil {
+            return local
+        }
+        return localCacheProvider
+    }
+
     public static func makeSavedCloudProvider() -> StorageProvider {
         CloudAccountStore.resolveSavedActiveProvider()
     }
@@ -91,12 +100,12 @@ public final class StorageManager: @unchecked Sendable {
         defer { isLoading = false }
 
         // S'assurer que le dossier Configuration existe dans le cache local
-        try? await localCacheProvider.createDirectory(at: "Configuration")
+        try? await effectiveCacheProvider.createDirectory(at: "Configuration")
 
         // 1. Si en ligne avec un compte Cloud distant et connecté, interroger Dropbox
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider), activeProvider.isConnected {
             if let data = try? await activeProvider.readData(at: "Configuration/eleves.json") {
-                try? await localCacheProvider.writeData(data, to: "Configuration/eleves.json")
+                try? await effectiveCacheProvider.writeData(data, to: "Configuration/eleves.json")
 
                 let decoder = JSONDecoder()
                 if let students = try? decoder.decode([Student].self, from: data) {
@@ -110,7 +119,7 @@ public final class StorageManager: @unchecked Sendable {
                 if let students = try? decoder.decode([Student].self, from: legacyData) {
                     try? await activeProvider.createDirectory(at: "Configuration")
                     try? await activeProvider.writeData(legacyData, to: "Configuration/eleves.json")
-                    try? await localCacheProvider.writeData(legacyData, to: "Configuration/eleves.json")
+                    try? await effectiveCacheProvider.writeData(legacyData, to: "Configuration/eleves.json")
                     try? await activeProvider.deleteItem(at: "eleves.json")
                     return students
                 }
@@ -118,7 +127,7 @@ public final class StorageManager: @unchecked Sendable {
         }
 
         // 2. Si hors-ligne (ou échec Cloud), lire depuis le cache local déterministe
-        if let localData = try? await localCacheProvider.readData(at: "Configuration/eleves.json") {
+        if let localData = try? await effectiveCacheProvider.readData(at: "Configuration/eleves.json") {
             let decoder = JSONDecoder()
             if let students = try? decoder.decode([Student].self, from: localData) {
                 print("[StorageManager] Base élèves chargée depuis le cache local (\(students.count) élèves).")
@@ -144,7 +153,7 @@ public final class StorageManager: @unchecked Sendable {
         isLoading = true
         defer { isLoading = false }
 
-        try? await localCacheProvider.createDirectory(at: "Configuration")
+        try? await effectiveCacheProvider.createDirectory(at: "Configuration")
 
         // Réattribution d'ID croissants propres et déduplication stricte des identifiants
         var seenIds = Set<Int>()
@@ -170,10 +179,10 @@ public final class StorageManager: @unchecked Sendable {
         let data = try encoder.encode(cleaned)
 
         // Sauvegarde impérative dans le cache local
-        try await localCacheProvider.writeData(data, to: "Configuration/eleves.json")
+        try await effectiveCacheProvider.writeData(data, to: "Configuration/eleves.json")
 
         // Sauvegarde vers le Cloud si en ligne
-        if NetworkMonitor.shared.isOnline {
+        if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
             try? await activeProvider.createDirectory(at: "Configuration")
             try await activeProvider.writeData(data, to: "Configuration/eleves.json")
 
@@ -194,12 +203,12 @@ public final class StorageManager: @unchecked Sendable {
 
     /// Charge la configuration du portail depuis `Configuration/settings.json` (ou crée le fichier par défaut s'il est manquant)
     public func loadSettings() async throws -> AppSettings {
-        try? await localCacheProvider.createDirectory(at: "Configuration")
+        try? await effectiveCacheProvider.createDirectory(at: "Configuration")
 
         // 1. Tenter depuis le Cloud si en ligne et connecté
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider), activeProvider.isConnected {
             if let data = try? await activeProvider.readData(at: "Configuration/settings.json") {
-                try? await localCacheProvider.writeData(data, to: "Configuration/settings.json")
+                try? await effectiveCacheProvider.writeData(data, to: "Configuration/settings.json")
                 if let settings = try? JSONDecoder().decode(AppSettings.self, from: data) {
                     return settings
                 }
@@ -210,7 +219,7 @@ public final class StorageManager: @unchecked Sendable {
                 if let settings = try? JSONDecoder().decode(AppSettings.self, from: legacyData) {
                     try? await activeProvider.createDirectory(at: "Configuration")
                     try? await activeProvider.writeData(legacyData, to: "Configuration/settings.json")
-                    try? await localCacheProvider.writeData(legacyData, to: "Configuration/settings.json")
+                    try? await effectiveCacheProvider.writeData(legacyData, to: "Configuration/settings.json")
                     try? await activeProvider.deleteItem(at: "settings.json")
                     return settings
                 }
@@ -218,7 +227,7 @@ public final class StorageManager: @unchecked Sendable {
         }
 
         // 2. Si hors-ligne ou échec Cloud, lire le cache local
-        if let localData = try? await localCacheProvider.readData(at: "Configuration/settings.json") {
+        if let localData = try? await effectiveCacheProvider.readData(at: "Configuration/settings.json") {
             if let settings = try? JSONDecoder().decode(AppSettings.self, from: localData) {
                 return settings
             }
@@ -232,14 +241,14 @@ public final class StorageManager: @unchecked Sendable {
 
     /// Sauvegarde les préférences dans `Configuration/settings.json`
     public func saveSettings(_ settings: AppSettings) async throws {
-        try? await localCacheProvider.createDirectory(at: "Configuration")
+        try? await effectiveCacheProvider.createDirectory(at: "Configuration")
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(settings)
 
-        try await localCacheProvider.writeData(data, to: "Configuration/settings.json")
+        try await effectiveCacheProvider.writeData(data, to: "Configuration/settings.json")
 
-        if NetworkMonitor.shared.isOnline {
+        if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
             try? await activeProvider.createDirectory(at: "Configuration")
             try await activeProvider.writeData(data, to: "Configuration/settings.json")
             if (try? await activeProvider.itemExists(at: "settings.json")) == true {
@@ -265,19 +274,19 @@ public final class StorageManager: @unchecked Sendable {
            !(activeProvider is LocalStorageProvider),
            let remoteData = try? await activeProvider.readData(at: path),
            let decoded = try? JSONDecoder().decode(CustomStampsConfig.self, from: remoteData) {
-            try? await localCacheProvider.createDirectory(at: "Configuration")
-            try? await localCacheProvider.writeData(remoteData, to: path)
+            try? await effectiveCacheProvider.createDirectory(at: "Configuration")
+            try? await effectiveCacheProvider.writeData(remoteData, to: path)
             return decoded
         }
         return loadLocalCustomStampsConfigSync()
     }
 
     public func saveCustomStampsConfig(_ config: CustomStampsConfig) async {
-        try? await localCacheProvider.createDirectory(at: "Configuration")
+        try? await effectiveCacheProvider.createDirectory(at: "Configuration")
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(config) else { return }
-        try? await localCacheProvider.writeData(data, to: "Configuration/stamps.json")
+        try? await effectiveCacheProvider.writeData(data, to: "Configuration/stamps.json")
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
             try? await activeProvider.createDirectory(at: "Configuration")
             try? await activeProvider.writeData(data, to: "Configuration/stamps.json")
@@ -289,8 +298,8 @@ public final class StorageManager: @unchecked Sendable {
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "\\", with: "_")
         let relPath = "Configuration/Stickers/\(sanitized)"
-        try? await localCacheProvider.createDirectory(at: "Configuration/Stickers")
-        try await localCacheProvider.writeData(data, to: relPath)
+        try? await effectiveCacheProvider.createDirectory(at: "Configuration/Stickers")
+        try await effectiveCacheProvider.writeData(data, to: relPath)
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
             try? await activeProvider.createDirectory(at: "Configuration/Stickers")
             try await activeProvider.writeData(data, to: relPath)
@@ -300,7 +309,7 @@ public final class StorageManager: @unchecked Sendable {
 
     public func deleteImportedSticker(fileName: String) async {
         let relPath = "Configuration/Stickers/\(fileName)"
-        try? await localCacheProvider.deleteItem(at: relPath)
+        try? await effectiveCacheProvider.deleteItem(at: relPath)
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
             try? await activeProvider.deleteItem(at: relPath)
         }
@@ -308,13 +317,13 @@ public final class StorageManager: @unchecked Sendable {
 
     public func syncImportedStickersIfNeeded(_ fileNames: [String]) async {
         guard NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) else { return }
-        try? await localCacheProvider.createDirectory(at: "Configuration/Stickers")
+        try? await effectiveCacheProvider.createDirectory(at: "Configuration/Stickers")
         for name in fileNames {
             let relPath = "Configuration/Stickers/\(name)"
             let local = localURL(for: relPath)
             if !FileManager.default.fileExists(atPath: local.path),
                let data = try? await activeProvider.readData(at: relPath) {
-                try? await localCacheProvider.writeData(data, to: relPath)
+                try? await effectiveCacheProvider.writeData(data, to: relPath)
             }
         }
     }
@@ -349,7 +358,7 @@ public final class StorageManager: @unchecked Sendable {
     /// Charge les métadonnées depuis le Cloud si en ligne (avec mise en cache local), ou depuis le cache local si hors-ligne.
     /// Si le fichier n'existe ni sur le Cloud ni en local, initialise un `Configuration/evaluations.json` vide (`{}`).
     public func loadEvaluationsMetadata() async -> [String: EvaluationMetadata] {
-        try? await localCacheProvider.createDirectory(at: "Configuration")
+        try? await effectiveCacheProvider.createDirectory(at: "Configuration")
 
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -357,7 +366,7 @@ public final class StorageManager: @unchecked Sendable {
         // 1. Tenter depuis le Cloud si en ligne
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider), activeProvider.isConnected {
             if let cloudData = try? await activeProvider.readData(at: "Configuration/evaluations.json") {
-                try? await localCacheProvider.writeData(cloudData, to: "Configuration/evaluations.json")
+                try? await effectiveCacheProvider.writeData(cloudData, to: "Configuration/evaluations.json")
                 if let dict = try? decoder.decode([String: EvaluationMetadata].self, from: cloudData) {
                     return dict
                 }
@@ -365,7 +374,7 @@ public final class StorageManager: @unchecked Sendable {
         }
 
         // 2. Si hors-ligne ou absent du Cloud, lire depuis le cache local (et pousser vers le Cloud si en ligne)
-        if let localData = try? await localCacheProvider.readData(at: "Configuration/evaluations.json"),
+        if let localData = try? await effectiveCacheProvider.readData(at: "Configuration/evaluations.json"),
            let dict = try? decoder.decode([String: EvaluationMetadata].self, from: localData) {
             if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider), activeProvider.isConnected {
                 try? await activeProvider.writeData(localData, to: "Configuration/evaluations.json")
@@ -381,7 +390,7 @@ public final class StorageManager: @unchecked Sendable {
 
     /// Sauvegarde les métadonnées dans `Configuration/evaluations.json` localement et sur le Cloud
     public func saveEvaluationsMetadata(_ metadata: [String: EvaluationMetadata]) async throws {
-        try? await localCacheProvider.createDirectory(at: "Configuration")
+        try? await effectiveCacheProvider.createDirectory(at: "Configuration")
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -389,7 +398,7 @@ public final class StorageManager: @unchecked Sendable {
         let data = try encoder.encode(metadata)
 
         // Sauvegarde impérative dans le cache local
-        try await localCacheProvider.writeData(data, to: "Configuration/evaluations.json")
+        try await effectiveCacheProvider.writeData(data, to: "Configuration/evaluations.json")
 
         // Sauvegarde vers le Cloud si en ligne
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
@@ -428,14 +437,14 @@ public final class StorageManager: @unchecked Sendable {
                let cloudSidecar = try? decoder.decode(ScanAnnotationSidecar.self, from: cloudData) {
                 if let localSidecar {
                     if cloudSidecar.lastModified > localSidecar.lastModified.addingTimeInterval(1) {
-                        try? await localCacheProvider.createDirectory(at: "Configuration/Annotations")
-                        try? await localCacheProvider.writeData(cloudData, to: relativePath)
+                        try? await effectiveCacheProvider.createDirectory(at: "Configuration/Annotations")
+                        try? await effectiveCacheProvider.writeData(cloudData, to: relativePath)
                         return cloudSidecar
                     }
                     return localSidecar
                 } else {
-                    try? await localCacheProvider.createDirectory(at: "Configuration/Annotations")
-                    try? await localCacheProvider.writeData(cloudData, to: relativePath)
+                    try? await effectiveCacheProvider.createDirectory(at: "Configuration/Annotations")
+                    try? await effectiveCacheProvider.writeData(cloudData, to: relativePath)
                     return cloudSidecar
                 }
             }
@@ -447,14 +456,14 @@ public final class StorageManager: @unchecked Sendable {
     /// Sauvegarde le fichier sidecar d'annotations en cache local, et le pousse vers le Cloud si en ligne.
     public func saveAnnotationSidecar(_ sidecar: ScanAnnotationSidecar, for rawFileName: String) async throws {
         let relativePath = Self.annotationsRelativePath(for: rawFileName)
-        try? await localCacheProvider.createDirectory(at: "Configuration/Annotations")
+        try? await effectiveCacheProvider.createDirectory(at: "Configuration/Annotations")
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         let data = try encoder.encode(sidecar)
 
-        try await localCacheProvider.writeData(data, to: relativePath)
+        try await effectiveCacheProvider.writeData(data, to: relativePath)
 
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider), activeProvider.isConnected {
             try await activeProvider.writeData(data, to: relativePath)
@@ -464,7 +473,7 @@ public final class StorageManager: @unchecked Sendable {
     /// Supprime le fichier sidecar d'annotations en local et dans le Cloud (ex: après distribution).
     public func deleteAnnotationSidecar(for rawFileName: String) async {
         let relativePath = Self.annotationsRelativePath(for: rawFileName)
-        try? await localCacheProvider.deleteItem(at: relativePath)
+        try? await effectiveCacheProvider.deleteItem(at: relativePath)
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
             try? await activeProvider.deleteItem(at: relativePath)
         }
@@ -474,16 +483,16 @@ public final class StorageManager: @unchecked Sendable {
 
     /// Charge les données de l'icône personnalisée du portail si disponible
     public func loadPortalIconData() async -> Data? {
-        try? await localCacheProvider.createDirectory(at: "Configuration")
+        try? await effectiveCacheProvider.createDirectory(at: "Configuration")
 
         if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
             if let data = try? await activeProvider.readData(at: "Configuration/Icone Portail.png"), !data.isEmpty {
-                try? await localCacheProvider.writeData(data, to: "Configuration/Icone Portail.png")
+                try? await effectiveCacheProvider.writeData(data, to: "Configuration/Icone Portail.png")
                 return data
             }
         }
 
-        if let localData = try? await localCacheProvider.readData(at: "Configuration/Icone Portail.png"), !localData.isEmpty {
+        if let localData = try? await effectiveCacheProvider.readData(at: "Configuration/Icone Portail.png"), !localData.isEmpty {
             return localData
         }
 
@@ -492,10 +501,10 @@ public final class StorageManager: @unchecked Sendable {
 
     /// Enregistre l'icône personnalisée du portail dans `Configuration/Icone Portail.png`
     public func savePortalIconData(_ data: Data) async throws {
-        try? await localCacheProvider.createDirectory(at: "Configuration")
-        try await localCacheProvider.writeData(data, to: "Configuration/Icone Portail.png")
+        try? await effectiveCacheProvider.createDirectory(at: "Configuration")
+        try await effectiveCacheProvider.writeData(data, to: "Configuration/Icone Portail.png")
 
-        if NetworkMonitor.shared.isOnline {
+        if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
             try? await activeProvider.createDirectory(at: "Configuration")
             try await activeProvider.writeData(data, to: "Configuration/Icone Portail.png")
         }
@@ -503,8 +512,8 @@ public final class StorageManager: @unchecked Sendable {
 
     /// Rétablit l'icône par défaut en supprimant l'icône personnalisée
     public func deletePortalIcon() async throws {
-        try? await localCacheProvider.deleteItem(at: "Configuration/Icone Portail.png")
-        if NetworkMonitor.shared.isOnline {
+        try? await effectiveCacheProvider.deleteItem(at: "Configuration/Icone Portail.png")
+        if NetworkMonitor.shared.isOnline, !(activeProvider is LocalStorageProvider) {
             try? await activeProvider.deleteItem(at: "Configuration/Icone Portail.png")
         }
     }
@@ -533,7 +542,7 @@ public final class StorageManager: @unchecked Sendable {
 
         // 1. Toujours s'assurer de l'arborescence dans le cache local (immédiat et non-bloquant)
         for (idx, dir) in directories.enumerated() {
-            try? await localCacheProvider.createDirectory(at: dir)
+            try? await effectiveCacheProvider.createDirectory(at: dir)
             let prog = Double(idx + 1) / Double(directories.count)
             onProgress?(prog, "Dossier \(dir) vérifié en local")
         }
@@ -821,7 +830,7 @@ public final class StorageManager: @unchecked Sendable {
 
     /// Liste immédiatement tous les fichiers PDF en cache local (0 ms de latence, zéro blocage réseau).
     public func listLocalScans() async throws -> [ScanItem] {
-        try? await localCacheProvider.createDirectory(at: "Evaluations/A corriger")
+        try? await effectiveCacheProvider.createDirectory(at: "Evaluations/A corriger")
         let providerToUse: StorageProvider = (activeProvider is LocalStorageProvider) ? activeProvider : localCacheProvider
         let items = (try? await providerToUse.listContents(at: "Evaluations/A corriger")) ?? []
         return items
@@ -835,7 +844,7 @@ public final class StorageManager: @unchecked Sendable {
     /// Liste tous les fichiers PDF en attente dans `Evaluations/A corriger`
     /// (Interroge le cache local sécurisé, et synchronise au préalable avec le Cloud si en ligne).
     public func listScans() async throws -> [ScanItem] {
-        try? await localCacheProvider.createDirectory(at: "Evaluations/A corriger")
+        try? await effectiveCacheProvider.createDirectory(at: "Evaluations/A corriger")
 
         if NetworkMonitor.shared.isOnline && !(activeProvider is LocalStorageProvider) {
             // Lancer la synchronisation déterministe en arrière-plan

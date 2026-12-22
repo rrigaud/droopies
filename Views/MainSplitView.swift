@@ -57,6 +57,8 @@ public struct MainSplitView: View {
     @State private var incomingImportTask: Task<Void, Never>? = nil
     @State private var visibleCloudToast: String? = nil
     @State private var cloudToastTask: Task<Void, Never>? = nil
+    @State private var showResetDemoAlert: Bool = false
+    @State private var isResettingDemo: Bool = false
 
     @Namespace private var toolbarNamespace
     #if os(macOS)
@@ -109,6 +111,11 @@ public struct MainSplitView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if appState.isDemoMode && !(activeScreen == .mosaic && appState.activeCorrectionScan != nil) {
+                            demoModeBanner(isCompact: geometry.size.width < 760)
+                        }
+                    }
 
                     // MARK: - 2. Fond Estompé (Dimmer) pour fermer la sidebar en cliquant ailleurs
                     if isSidebarOpen {
@@ -236,6 +243,17 @@ public struct MainSplitView: View {
             Button(appState.t(.actionCancel), role: .cancel) {
                 pendingSidebarCloudSwitch = nil
             }
+        }
+        .alert(
+            appState.t(.demoResetConfirmTitle),
+            isPresented: $showResetDemoAlert
+        ) {
+            Button(appState.t(.actionReset), role: .destructive) {
+                resetDemoDataAction()
+            }
+            Button(appState.t(.actionCancel), role: .cancel) {}
+        } message: {
+            Text(appState.t(.demoResetConfirmMessage))
         }
         .alert(
             appState.t(.distributeEvalConfirmTitle),
@@ -1468,6 +1486,145 @@ public struct MainSplitView: View {
 
     // MARK: - Sélecteur d'espace Cloud (Sidebar)
 
+    // MARK: - Bandeau & Carte Sidebar Mode Démo (Zéro impact sur la toolbar native)
+
+    private func demoModeBanner(isCompact: Bool) -> some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 5) {
+                Image(systemName: "play.circle.fill")
+                    .font(.system(size: 11, weight: .bold))
+                Text(appState.t(.demoBadge).uppercased())
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+            }
+            .foregroundColor(.orange)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color.orange.opacity(0.16), in: Capsule())
+
+            Text(isCompact ? appState.t(.demoBannerTextShort) : appState.t(.demoBannerText))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.primary.opacity(0.85))
+                .lineLimit(1)
+
+            Spacer(minLength: 6)
+
+            Button {
+                showResetDemoAlert = true
+            } label: {
+                if isResettingDemo {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(width: 26, height: 26)
+                        .background(Color.primary.opacity(0.06), in: Circle())
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(isResettingDemo)
+            .help(appState.t(.demoResetButton))
+
+            Button {
+                showCloudSetupSheet = true
+            } label: {
+                Text(appState.t(.demoConnectCloudButton))
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5)
+                    .background(Color.orange, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.orange.opacity(0.28))
+                .frame(height: 1)
+        }
+    }
+
+    private var sidebarDemoCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.orange.opacity(0.16))
+                        .frame(width: 28, height: 28)
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.orange)
+                }
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(appState.t(.demoSidebarTitle))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundColor(.primary)
+                    Text(appState.t(.demoSidebarSubtitle))
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
+
+                Spacer()
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    isSidebarOpen = false
+                    showCloudSetupSheet = true
+                } label: {
+                    Text(appState.t(.demoConnectCloudButton))
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(Color.orange, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .foregroundColor(.white)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    isSidebarOpen = false
+                    showResetDemoAlert = true
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.caption.weight(.semibold))
+                        .frame(width: 30, height: 27)
+                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .foregroundColor(.primary)
+                }
+                .buttonStyle(.plain)
+                .help(appState.t(.demoResetButton))
+            }
+        }
+        .padding(10)
+        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.orange.opacity(0.28), lineWidth: 1)
+        )
+    }
+
+    private func resetDemoDataAction() {
+        guard !isResettingDemo else { return }
+        isResettingDemo = true
+        Task {
+            do {
+                try await appState.enterDemoMode(reset: true)
+            } catch {
+                await MainActor.run {
+                    appState.errorMessage = error.localizedDescription
+                }
+            }
+            await MainActor.run {
+                self.isResettingDemo = false
+            }
+        }
+    }
+
     private var sidebarCloudSection: some View {
         let store = CloudAccountStore.shared
         let connected = store.connectedProfiles
@@ -1503,7 +1660,9 @@ public struct MainSplitView: View {
             }
             .padding(.horizontal, 8)
 
-            if connected.isEmpty {
+            if appState.isDemoMode {
+                sidebarDemoCard
+            } else if connected.isEmpty {
                 Button {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                         activeScreen = .settings

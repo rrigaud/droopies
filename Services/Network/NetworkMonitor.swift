@@ -25,7 +25,7 @@ public final class NetworkMonitor: @unchecked Sendable {
     public var isConstrained: Bool = false
 
     private let monitor: NWPathMonitor
-    private let queue = DispatchQueue(label: "fr.education.droopies.networkmonitor", qos: .utility)
+    private let queue = DispatchQueue(label: "fr.rigaudr.droopies.networkmonitor", qos: .utility)
 
     /// Callback appelé lors d'une transition réseau (true: retour en ligne, false: passage hors-ligne)
     public var onStatusChange: (@Sendable (Bool) -> Void)? = nil

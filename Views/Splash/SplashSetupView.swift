@@ -34,6 +34,7 @@ public struct SplashSetupView: View {
     // États de connexion Cloud
     @State private var isConnectingCloud: Bool = false
     @State private var isCheckingCloud: Bool = false
+    @State private var isLaunchingDemo: Bool = false
     @State private var cloudStatusMessage: String? = nil
     @State private var isCloudConnected: Bool = false
     @State private var connectedUserDisplayName: String? = nil
@@ -245,6 +246,10 @@ public struct SplashSetupView: View {
                         .foregroundColor(.secondary)
                 }
                 .padding(.top, 2)
+
+                Divider()
+
+                demoEntryButton
             }
             .padding(24)
             .glassCard(cornerRadius: 20, strokeOpacity: 0.35)
@@ -338,7 +343,13 @@ public struct SplashSetupView: View {
                 .padding(22)
                 .glassCard(cornerRadius: 22, strokeOpacity: 0.45)
                 .frame(maxWidth: 580)
-                .padding(.bottom, 24)
+
+                if !isSwitcherMode {
+                    demoEntryCard
+                        .frame(maxWidth: 580)
+                }
+
+                Spacer(minLength: 24)
             }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 20)
@@ -442,7 +453,6 @@ public struct SplashSetupView: View {
             HStack(spacing: 10) {
                 cloudOptionChip(type: .dropbox, label: "Dropbox", color: Color(red: 0.0, green: 0.38, blue: 1.0))
                 cloudOptionChip(type: .nextcloud, label: "Nextcloud", color: Color(red: 0.0, green: 0.51, blue: 0.79))
-                cloudOptionChip(type: .oneDrive, label: "OneDrive", color: Color(red: 0.0, green: 0.47, blue: 0.83))
                 cloudOptionChip(type: .googleDrive, label: "Google Drive", color: Color(red: 0.0, green: 0.67, blue: 0.28))
             }
             .padding(.top, 4)
@@ -1073,6 +1083,76 @@ public struct SplashSetupView: View {
         }
     }
 
+    // MARK: - Mode Démo Local (Sans Compte Cloud)
+
+    private var demoEntryCard: some View {
+        VStack(spacing: 10) {
+            demoEntryButton
+            Text(appState.t(.tryDemoSubtitle))
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+        .glassCard(cornerRadius: 16, strokeOpacity: 0.28)
+    }
+
+    private var demoEntryButton: some View {
+        Button {
+            startDemoMode()
+        } label: {
+            HStack(spacing: 8) {
+                if isLaunchingDemo {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                }
+                Text(appState.t(.tryDemoButton))
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+            }
+            .foregroundColor(.orange)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .background(Color.orange.opacity(0.12), in: Capsule())
+            .overlay(Capsule().stroke(Color.orange.opacity(0.32), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(isLaunchingDemo || isConnectingCloud)
+    }
+
+    private func startDemoMode() {
+        guard !isLaunchingDemo else { return }
+        isLaunchingDemo = true
+        isShowingManualSetup = false
+        isFirstLaunchOfflineBlocked = false
+        errorMessage = nil
+        updateProgress(value: 0.08, label: appState.t(.demoLoadingTitle))
+
+        Task {
+            do {
+                try await appState.enterDemoMode(reset: !DemoDataGenerator.hasDemoData) { fraction, label in
+                    Task { @MainActor in
+                        self.updateProgress(value: max(0.08, fraction), label: label)
+                    }
+                }
+                await MainActor.run {
+                    self.isLaunchingDemo = false
+                    self.onFinish()
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLaunchingDemo = false
+                    self.errorMessage = error.localizedDescription
+                    self.isShowingManualSetup = true
+                }
+            }
+        }
+    }
+
     // MARK: - Logique d'initialisation & actions
 
     @MainActor
@@ -1081,6 +1161,27 @@ public struct SplashSetupView: View {
         defer { isCheckingCloud = false }
 
         let isOnline = NetworkMonitor.shared.isOnline
+
+        // MARK: - Mode Démo Local persistant (rouvre directement la démo sans demander de Cloud)
+        if !isSwitcherMode, DemoDataGenerator.isDemoModeSaved, DemoDataGenerator.hasDemoData {
+            appState.isDemoMode = true
+            isShowingManualSetup = false
+            updateProgress(value: 0.25, label: appState.t(.demoLoadingTitle))
+            do {
+                try await appState.enterDemoMode(reset: false) { fraction, label in
+                    Task { @MainActor in
+                        self.updateProgress(value: 0.25 + (fraction * 0.72), label: label)
+                    }
+                }
+                updateProgress(value: 1.0, label: appState.t(.splashEnvReady))
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                self.onFinish()
+                return
+            } catch {
+                DemoDataGenerator.isDemoModeSaved = false
+                appState.isDemoMode = false
+            }
+        }
 
         let provider: any CloudAccountConfigurableProvider
         let targetProviderType: AppSettings.StorageProviderType
@@ -1466,6 +1567,8 @@ public struct SplashSetupView: View {
            currentConfigurable.accountScopeIdentifier != syncedProvider.accountScopeIdentifier {
             OfflineSyncEngine.shared.resetSyncState(storageManager: appState.storageManager)
         }
+        appState.isDemoMode = false
+        DemoDataGenerator.isDemoModeSaved = false
         appState.storageManager.setProvider(syncedProvider)
 
         do {

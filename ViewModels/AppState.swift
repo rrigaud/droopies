@@ -38,6 +38,9 @@ public final class AppState: @unchecked Sendable {
     /// Chemin du dossier racine/source actuellement actif dans le Cloud (observé par l'interface)
     public var currentRootFolderPath: String = ""
 
+    /// Indique si Droopies fonctionne actuellement sur l'espace de démonstration local isolé
+    public var isDemoMode: Bool = DemoDataGenerator.isDemoModeSaved
+
     // MARK: - Déclencheurs de Modales Globales
     public var showAddStudentSheet: Bool = false
     public var showCSVImportSheet: Bool = false
@@ -1030,6 +1033,56 @@ public final class AppState: @unchecked Sendable {
         )
     }
 
+    /// Bascule ou réinitialise l'espace de démonstration 100 % local (isolé du cache Cloud réel).
+    @MainActor
+    public func enterDemoMode(
+        reset: Bool = false,
+        onProgress: (@Sendable (Double, String) -> Void)? = nil
+    ) async throws {
+        let demoURL = try await DemoDataGenerator.generateIfNeededOrReset(
+            reset: reset,
+            language: settings.language,
+            preferredTheme: settings.preferredTheme,
+            onProgress: onProgress
+        )
+
+        self.isDemoMode = true
+        DemoDataGenerator.isDemoModeSaved = true
+
+        let localProvider = LocalStorageProvider(rootURL: demoURL)
+        storageManager.setProvider(localProvider)
+        self.currentRootFolderPath = demoURL.lastPathComponent
+
+        if reset {
+            self.selectedClassId = nil
+            self.currentEvaluation = nil
+            self.openCorrectionScans = []
+            self.activeCorrectionScan = nil
+            self.lastActiveCorrectionScan = nil
+            PDFThumbnailMemoryCache.shared.clearDiskCache()
+        }
+
+        self.students = storageManager.loadLocalStudentsSync() ?? []
+        if let demoSettings = storageManager.loadLocalSettingsSync() {
+            var merged = demoSettings
+            merged.language = self.settings.language
+            merged.preferredTheme = self.settings.preferredTheme
+            self.settings = merged
+        }
+        self.evaluationsMetadata = storageManager.loadLocalEvaluationsMetadataSync()
+        self.customStampsConfig = storageManager.loadLocalCustomStampsConfigSync()
+        let list = (try? await storageManager.listLocalScans()) ?? storageManager.listLocalScansSync()
+        self.availableScans = list
+        self.scansRevision = UUID()
+        if selectedClassId == nil, let first = classes.first {
+            self.selectedClassId = first.id
+        }
+        await prewarmScanThumbnails { subProgress, label in
+            onProgress?(0.85 + (subProgress * 0.14), label)
+        }
+        onProgress?(1.0, t(.splashEnvReady))
+    }
+
     /// Bascule de fournisseur Cloud (ou de compte Cloud) et réinitialise le cache local associé
     @MainActor
     public func switchCloudProvider(
@@ -1038,6 +1091,12 @@ public final class AppState: @unchecked Sendable {
         transitionTitle: String? = nil,
         showTransitionOverlay: Bool = true
     ) async {
+        let isRealCloud = !(newProvider is LocalStorageProvider)
+        if isRealCloud {
+            self.isDemoMode = false
+            DemoDataGenerator.isDemoModeSaved = false
+        }
+
         let resolvedRoot = (rootFolderPath ?? (newProvider as? any CloudAccountConfigurableProvider)?.rootFolderPath ?? currentRootFolderPath)
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
