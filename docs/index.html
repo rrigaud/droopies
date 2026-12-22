@@ -8,7 +8,7 @@
   <link rel="icon" href="assets/app-icon.png" type="image/png">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body data-page-title-key="meta_title_index">
 
   <!-- Ambient Glows -->
   <div class="bg-ambient" aria-hidden="true">
@@ -31,20 +31,30 @@
             <span>DROOPIES</span>
             <span class="brand-version">v1.0</span>
           </div>
-          <span class="brand-sub">iPadOS & macOS · Pour les enseignants</span>
+          <span class="brand-sub" data-i18n="brand_sub_index">iPadOS & macOS · Pour les enseignants</span>
         </div>
       </a>
 
       <nav class="nav-links" aria-label="Navigation principale">
-        <a href="#nouveautes">Nouveautés</a>
-        <a href="#workflow">Workflow</a>
-        <a href="#portail">Portail Élèves</a>
-        <a href="#captures">Captures</a>
-        <a href="#rgpd">Confidentialité</a>
-        <a href="support.html">Support</a>
+        <a href="#nouveautes" data-i18n="nav_features">Nouveautés</a>
+        <a href="#workflow" data-i18n="nav_workflow">Workflow</a>
+        <a href="#portail" data-i18n="nav_portal">Portail Élèves</a>
+        <a href="#captures" data-i18n="nav_gallery">Captures</a>
+        <a href="#rgpd" data-i18n="nav_privacy">Confidentialité</a>
+        <a href="support.html" data-i18n="nav_support">Support</a>
       </nav>
 
-      <a href="#captures" class="btn btn-primary btn-sm">Découvrir l'app</a>
+      <div class="nav-actions">
+        <select id="lang-select" class="lang-select" aria-label="Langue / Language">
+          <option value="fr">🇫🇷 FR</option>
+          <option value="fr-CA">🇨🇦 FR-CA</option>
+          <option value="en">🇬🇧 EN</option>
+          <option value="es">🇪🇸 ES</option>
+          <option value="it">🇮🇹 IT</option>
+          <option value="de">🇩🇪 DE</option>
+        </select>
+        <a href="#captures" class="btn btn-primary btn-sm nav-cta-desktop" data-i18n="nav_cta">Découvrir l'app</a>
+      </div>
     </div>
   </header>
 
@@ -55,24 +65,24 @@
       <div class="container">
         <div class="bubble">
           <span style="font-size: 20px;" aria-hidden="true">☕</span>
-          <span class="bubble-quote">« Grâce à Droopies, j'en viens presque à aimer corriger mes copies… »</span>
-          <span class="bubble-tag">Presque.</span>
+          <span class="bubble-quote" data-i18n="hero_quote">« Grâce à Droopies, j'en viens presque à aimer corriger mes copies… »</span>
+          <span class="bubble-tag" data-i18n="hero_quote_tag">Presque.</span>
         </div>
 
         <img src="assets/app-icon.png" alt="Logo Droopies" class="hero-icon">
 
-        <h1>
+        <h1 data-i18n-html="hero_h1">
           Corrigez vos copies PDF.<br>
           <span class="gradient-text">Distribuez-les en un clic.</span>
         </h1>
 
-        <p class="hero-lead">
+        <p class="hero-lead" data-i18n-html="hero_lead">
           Droopies accompagne les enseignants de l'annotation à l'Apple Pencil jusqu'au portail élèves chiffré AES-256 — directement sur <strong>Dropbox</strong>, <strong>Google Drive</strong> ou <strong>Nextcloud / Nuage</strong>, sans serveur tiers.
         </p>
 
         <div class="hero-actions">
-          <a href="#captures" class="btn btn-primary">Voir les captures iPad & Mac</a>
-          <a href="privacy.html" class="btn btn-ghost">Politique de confidentialité</a>
+          <a href="#captures" class="btn btn-primary" data-i18n="hero_btn_gallery">Voir les captures iPad & Mac</a>
+          <a href="privacy.html" class="btn btn-ghost" data-i18n="hero_btn_privacy">Politique de confidentialité</a>
         </div>
 
         <div class="pill-row">
@@ -80,24 +90,24 @@
           <span class="pill">macOS 14+</span>
           <span class="pill">Apple Pencil</span>
           <span class="pill">Dropbox · Google Drive · Nextcloud</span>
-          <span class="pill">6 langues</span>
-          <span class="pill pill-amber">Mode Démo 100 % local intégré</span>
+          <span class="pill" data-i18n="pill_langs">6 langues</span>
+          <span class="pill pill-amber" data-i18n="pill_demo">Mode Démo 100 % local intégré</span>
         </div>
 
         <div class="hero-showcase">
-          <figure class="glass hero-device glass-hover" data-lightbox="assets/img/ipad-evaluations.jpg" data-caption="Mosaïque des évaluations sur iPadOS — filtres par classe, statuts et barres de progression">
+          <figure class="glass hero-device glass-hover" data-lightbox="assets/img/ipad-evaluations.jpg" data-caption="Mosaïque des évaluations sur iPadOS — filtres par classe, statuts et barres de progression" data-i18n-caption="hero_shot1_cap">
             <img src="assets/img/ipad-evaluations.jpg" alt="Mosaïque des évaluations dans Droopies sur iPad">
             <figcaption class="hero-device-label">
-              <strong>Mosaïque des évaluations</strong>
-              <span>iPadOS · Vue globale</span>
+              <strong data-i18n="hero_shot1_title">Mosaïque des évaluations</strong>
+              <span data-i18n="hero_shot1_badge">iPadOS · Vue globale</span>
             </figcaption>
           </figure>
 
-          <figure class="glass hero-device glass-hover" data-lightbox="assets/img/ipad-correction-corrigee.jpg" data-caption="Copie corrigée à 100 % sur iPadOS — tampons main levée, sticker, progression 56/56 et bouton Distribuer vert">
+          <figure class="glass hero-device glass-hover" data-lightbox="assets/img/ipad-correction-corrigee.jpg" data-caption="Copie corrigée à 100 % sur iPadOS — tampons main levée, sticker, progression 56/56 et bouton Distribuer vert" data-i18n-caption="hero_shot2_cap">
             <img src="assets/img/ipad-correction-corrigee.jpg" alt="Copie corrigée à 100 % dans Droopies sur iPad">
             <figcaption class="hero-device-label">
-              <strong>Corrigée à 100 %</strong>
-              <span>Prête à distribuer</span>
+              <strong data-i18n="hero_shot2_title">Corrigée à 100 %</strong>
+              <span data-i18n="hero_shot2_badge">Prête à distribuer</span>
             </figcaption>
           </figure>
         </div>
@@ -108,46 +118,46 @@
     <section id="nouveautes" class="band">
       <div class="container">
         <div class="section-head">
-          <span class="eyebrow">Ce que change Droopies</span>
-          <h2>Natif, rapide et pensé pour la vraie vie de classe</h2>
-          <p>Tout ce qui a fait le succès de Droopy v5, entièrement réécrit en natif pour iPad et Mac.</p>
+          <span class="eyebrow" data-i18n="feat_eyebrow">Ce que change Droopies</span>
+          <h2 data-i18n="feat_h2">Natif, rapide et pensé pour la vraie vie de classe</h2>
+          <p data-i18n="feat_lead">Tout ce qui a fait le succès de Droopy v5, entièrement réécrit en natif pour iPad et Mac.</p>
         </div>
 
         <div class="grid-3">
           <article class="glass glass-hover feature-card">
             <div class="icon-box">✍️</div>
-            <h3>Studio Apple Pencil & Tampons</h3>
-            <p>Stylet, surligneur, effaceur, texte manuscrit (polices embarquées), tampons personnalisables avec contours à main levée et stickers PNG réordonnables.</p>
+            <h3 data-i18n="f1_t">Studio Apple Pencil & Tampons</h3>
+            <p data-i18n="f1_d">Stylet, surligneur, effaceur, texte manuscrit (polices embarquées), tampons personnalisables avec contours à main levée et stickers PNG réordonnables.</p>
           </article>
 
           <article class="glass glass-hover feature-card">
             <div class="icon-box sky">☁️</div>
-            <h3>Multi-Cloud & Hors-Ligne</h3>
-            <p>Connectez Dropbox, Google Drive ou Nextcloud / Nuage Éducation (multi-comptes). Cache local complet et synchronisation automatique dès le retour du réseau.</p>
+            <h3 data-i18n="f2_t">Multi-Cloud & Hors-Ligne</h3>
+            <p data-i18n="f2_d">Connectez Dropbox, Google Drive ou Nextcloud / Nuage Éducation (multi-comptes). Cache local complet et synchronisation automatique dès le retour du réseau.</p>
           </article>
 
           <article class="glass glass-hover feature-card">
             <div class="icon-box amber">🔐</div>
-            <h3>Portail Élèves AES-256</h3>
-            <p>Générez un portail web statique autonome et chiffré côté client — avec identifiant + mot de passe ou <strong>mot de passe seul</strong> (pratique pour les parents et le RGPD).</p>
+            <h3 data-i18n="f3_t">Portail Élèves AES-256</h3>
+            <p data-i18n-html="f3_d">Générez un portail web statique autonome et chiffré côté client — avec identifiant + mot de passe ou <strong>mot de passe seul</strong> (pratique pour les parents et le RGPD).</p>
           </article>
 
           <article class="glass glass-hover feature-card">
             <div class="icon-box violet">⚡</div>
-            <h3>Fichiers Sidecar légers</h3>
-            <p>Vos annotations sont enregistrées dans de minuscules fichiers JSON synchronisés instantanément entre votre iPad et votre Mac, sans alourdir vos PDF sources.</p>
+            <h3 data-i18n="f4_t">Fichiers Sidecar légers</h3>
+            <p data-i18n="f4_d">Vos annotations sont enregistrées dans de minuscules fichiers JSON synchronisés instantanément entre votre iPad et votre Mac, sans alourdir vos PDF sources.</p>
           </article>
 
           <article class="glass glass-hover feature-card">
             <div class="icon-box">🏷️</div>
-            <h3>Étiquettes QR & Mémo enseignant</h3>
-            <p>Import CSV intelligent avec détection de doublons, génération de mots de passe mémorisables, planches d'étiquettes QR et mémo PDF prêt à imprimer.</p>
+            <h3 data-i18n="f5_t">Étiquettes QR & Mémo enseignant</h3>
+            <p data-i18n="f5_d">Import CSV intelligent avec détection de doublons, génération de mots de passe mémorisables, planches d'étiquettes QR et mémo PDF prêt à imprimer.</p>
           </article>
 
           <article class="glass glass-hover feature-card">
             <div class="icon-box sky">🎯</div>
-            <h3>Mode Démo en 1 clic</h3>
-            <p>Testez Droopies sans créer de compte Cloud grâce à un espace local isolé : 5 classes fictives, 5 évaluations de 2 pages par élève et annotations interactives.</p>
+            <h3 data-i18n="f6_t">Mode Démo en 1 clic</h3>
+            <p data-i18n="f6_d">Testez Droopies sans créer de compte Cloud grâce à un espace local isolé : 5 classes fictives, 5 évaluations de 2 pages par élève et annotations interactives.</p>
           </article>
         </div>
       </div>
@@ -157,34 +167,34 @@
     <section id="workflow" class="band">
       <div class="container">
         <div class="section-head">
-          <span class="eyebrow">Le workflow</span>
-          <h2>De la pile de copies au retour élève en 4 étapes</h2>
-          <p>Un parcours fluide, que vous corrigiez dans le canapé sur iPad ou au bureau sur Mac.</p>
+          <span class="eyebrow" data-i18n="wf_eyebrow">Le workflow</span>
+          <h2 data-i18n="wf_h2">De la pile de copies au retour élève en 4 étapes</h2>
+          <p data-i18n="wf_lead">Un parcours fluide, que vous corrigiez dans le canapé sur iPad ou au bureau sur Mac.</p>
         </div>
 
         <div class="grid-4">
           <article class="glass glass-hover step-card">
             <div class="step-num">1</div>
-            <h3>Import & Mosaïque</h3>
-            <p>Déposez un PDF de copies scannées. Filtrez par classe ou par statut (<em>À corriger, En cours, Corrigées</em>) et suivez la progression en un coup d'œil.</p>
+            <h3 data-i18n="w1_t">Import & Mosaïque</h3>
+            <p data-i18n-html="w1_d">Déposez un PDF de copies scannées. Filtrez par classe ou par statut (<em>À corriger, En cours, Corrigées</em>) et suivez la progression en un coup d'œil.</p>
           </article>
 
           <article class="glass glass-hover step-card">
             <div class="step-num">2</div>
-            <h3>Correction annotée</h3>
-            <p>Annotez au stylet, posez vos tampons favoris et commentaires manuscrits. Le bouton <em>Distribuer</em> passe au vert dès que l'évaluation atteint 100 %.</p>
+            <h3 data-i18n="w2_t">Correction annotée</h3>
+            <p data-i18n-html="w2_d">Annotez au stylet, posez vos tampons favoris et commentaires manuscrits. Le bouton <em>Distribuer</em> passe au vert dès que l'évaluation atteint 100 %.</p>
           </article>
 
           <article class="glass glass-hover step-card">
             <div class="step-num">3</div>
-            <h3>Découpage & Identification</h3>
-            <p>Associez chaque copie à un élève et saisissez les notes rapidement. Exportez le relevé en CSV ou copiez-le directement vers Excel, Numbers ou Notion.</p>
+            <h3 data-i18n="w3_t">Découpage & Identification</h3>
+            <p data-i18n="w3_d">Associez chaque copie à un élève et saisissez les notes rapidement. Exportez le relevé en CSV ou copiez-le directement vers Excel, Numbers ou Notion.</p>
           </article>
 
           <article class="glass glass-hover step-card">
             <div class="step-num">4</div>
-            <h3>Distribution & Portail</h3>
-            <p>Chaque élève reçoit automatiquement son PDF dans son dossier personnel, avec archivage Backup et portail web chiffré prêt à publier.</p>
+            <h3 data-i18n="w4_t">Distribution & Portail</h3>
+            <p data-i18n="w4_d">Chaque élève reçoit automatiquement son PDF dans son dossier personnel, avec archivage Backup et portail web chiffré prêt à publier.</p>
           </article>
         </div>
       </div>
@@ -195,71 +205,71 @@
       <div class="container">
         <div class="portal-grid">
           <div>
-            <span class="eyebrow">Portail Élèves intégré</span>
-            <h2 style="margin: 0 0 12px; font-size: clamp(26px, 3.4vw, 36px); line-height: 1.15;">Un espace web chiffré généré en un clic</h2>
-            <p style="margin: 0; color: var(--text-muted); font-size: 15.5px;">
+            <span class="eyebrow" data-i18n="portal_eyebrow">Portail Élèves intégré</span>
+            <h2 style="margin: 0 0 12px; font-size: clamp(26px, 3.4vw, 36px); line-height: 1.15;" data-i18n="portal_h2">Un espace web chiffré généré en un clic</h2>
+            <p style="margin: 0; color: var(--text-muted); font-size: 15.5px;" data-i18n-html="portal_lead">
               Droopies fabrique automatiquement un <strong>portail web statique autonome</strong> (HTML, CSS, WebCrypto JS) prêt à être déposé sur votre hébergement, Netlify Drop ou Cloudflare Pages — sans base de données ni serveur backend.
             </p>
 
             <ul class="portal-points">
-              <li><span class="check">✓</span><span><strong>Chiffrement AES-GCM 256 bits côté client</strong> : les noms, classes et liens de copies ne sont jamais stockés en clair.</span></li>
-              <li><span class="check">✓</span><span><strong>Avec ou sans identifiant élève</strong> : désactivez l'identifiant si vous préférez un accès par <em>mot de passe seul</em> (idéal parents & RGPD).</span></li>
-              <li><span class="check">✓</span><span><strong>Personnalisable en direct</strong> : choisissez le thème (<em>Émeraude</em> ou <em>Azur</em>), le titre, le sous-titre et votre icône d'établissement.</span></li>
-              <li><span class="check">✓</span><span><strong>Étiquettes QR & Mémo inclus</strong> : imprimez en un clic les coupons de connexion à distribuer aux élèves.</span></li>
+              <li><span class="check">✓</span><span data-i18n-html="portal_b1"><strong>Chiffrement AES-GCM 256 bits côté client</strong> : les noms, classes et liens de copies ne sont jamais stockés en clair.</span></li>
+              <li><span class="check">✓</span><span data-i18n-html="portal_b2"><strong>Avec ou sans identifiant élève</strong> : désactivez l'identifiant si vous préférez un accès par <em>mot de passe seul</em> (idéal parents & RGPD).</span></li>
+              <li><span class="check">✓</span><span data-i18n-html="portal_b3"><strong>Personnalisable en direct</strong> : choisissez le thème (<em>Émeraude</em> ou <em>Azur</em>), le titre, le sous-titre et votre icône d'établissement.</span></li>
+              <li><span class="check">✓</span><span data-i18n-html="portal_b4"><strong>Étiquettes QR & Mémo inclus</strong> : imprimez en un clic les coupons de connexion à distribuer aux élèves.</span></li>
             </ul>
 
             <div class="portal-controls">
-              <button type="button" class="portal-toggle active" data-portal-theme="emerald">● Thème Émeraude</button>
-              <button type="button" class="portal-toggle" data-portal-theme="azure">● Thème Azur</button>
-              <button type="button" class="portal-toggle active" id="portal-login-toggle">Avec identifiant élève</button>
+              <button type="button" class="portal-toggle active" data-portal-theme="emerald" data-i18n="portal_theme_emerald">● Thème Émeraude</button>
+              <button type="button" class="portal-toggle" data-portal-theme="azure" data-i18n="portal_theme_azure">● Thème Azur</button>
+              <button type="button" class="portal-toggle active" id="portal-login-toggle" data-i18n="portal_with_login">Avec identifiant élève</button>
             </div>
 
             <div id="portal-preview" class="portal-preview-card">
               <img src="assets/app-icon.png" alt="Icône portail élèves" class="portal-preview-icon">
-              <div style="font-size: 18px; font-weight: 800;">Portail Élèves</div>
-              <div style="font-size: 12.5px; color: var(--text-muted);">Évaluations & Documents de la classe</div>
+              <div style="font-size: 18px; font-weight: 800;" data-i18n="portal_mock_title">Portail Élèves</div>
+              <div style="font-size: 12.5px; color: var(--text-muted);" data-i18n="portal_mock_sub">Évaluations & Documents de la classe</div>
 
               <div class="portal-login-box">
                 <div class="portal-login-head">
                   <div>
-                    <div style="font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; color: var(--emerald-light);">ESPACE RÉSERVÉ</div>
-                    <div style="font-size: 14px; font-weight: 700;">Connexion à votre dossier</div>
+                    <div style="font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; color: var(--emerald-light);" data-i18n="portal_mock_eyebrow">ESPACE RÉSERVÉ</div>
+                    <div style="font-size: 14px; font-weight: 700;" data-i18n="portal_mock_heading">Connexion à votre dossier</div>
                   </div>
                   <span class="portal-aes">🔒 AES 256</span>
                 </div>
 
                 <div class="portal-field" id="portal-id-field">
-                  <label>IDENTIFIANT ÉLÈVE</label>
+                  <label data-i18n="portal_mock_id_label">IDENTIFIANT ÉLÈVE</label>
                   <div class="portal-fake-input">marie.curie</div>
                 </div>
 
                 <div class="portal-field">
-                  <label>MOT DE PASSE</label>
+                  <label data-i18n="portal_mock_pwd_label">MOT DE PASSE</label>
                   <div class="portal-fake-input">••••••••••</div>
                 </div>
 
-                <div class="portal-fake-btn">OUVRIR MON DOSSIER →</div>
+                <div class="portal-fake-btn" data-i18n="portal_mock_btn">OUVRIR MON DOSSIER →</div>
               </div>
-              <div style="font-size: 11px; color: var(--text-muted); margin-top: 10px;">
+              <div style="font-size: 11px; color: var(--text-muted); margin-top: 10px;" data-i18n="portal_mock_note">
                 Aperçu interactif — déchiffrement local dans le navigateur (WebCrypto)
               </div>
             </div>
           </div>
 
           <div class="portal-side">
-            <figure class="glass glass-hover portal-app-shot" data-lightbox="assets/img/ipad-portail.jpg" data-caption="Écran de personnalisation et d'aperçu en direct du Portail Élèves sur iPadOS">
+            <figure class="glass glass-hover portal-app-shot" data-lightbox="assets/img/ipad-portail.jpg" data-caption="Écran de personnalisation et d'aperçu en direct du Portail Élèves sur iPadOS" data-i18n-caption="portal_shot1_cap">
               <img src="assets/img/ipad-portail.jpg" alt="Configuration et aperçu du Portail Élèves dans Droopies sur iPad" loading="lazy">
               <figcaption class="shot-meta" style="padding: 8px 6px 2px;">
-                <strong>Configuration en direct dans Droopies</strong>
-                <span>Thème, icône, option mot de passe seul et génération en 1 clic</span>
+                <strong data-i18n="portal_shot1_t">Configuration en direct dans Droopies</strong>
+                <span data-i18n="portal_shot1_d">Thème, icône, option mot de passe seul et génération en 1 clic</span>
               </figcaption>
             </figure>
 
-            <figure class="glass glass-hover portal-app-shot" data-lightbox="assets/img/ipad-etiquettes.jpg" data-caption="Planches d'étiquettes QR générées automatiquement pour les élèves">
+            <figure class="glass glass-hover portal-app-shot" data-lightbox="assets/img/ipad-etiquettes.jpg" data-caption="Planches d'étiquettes QR générées automatiquement pour les élèves" data-i18n-caption="portal_shot2_cap">
               <img src="assets/img/ipad-etiquettes.jpg" alt="Étiquettes QR de connexion générées par Droopies" loading="lazy">
               <figcaption class="shot-meta" style="padding: 8px 6px 2px;">
-                <strong>Étiquettes QR prêtes à découper</strong>
-                <span>S'adaptent automatiquement au mode avec ou sans identifiant</span>
+                <strong data-i18n="portal_shot2_t">Étiquettes QR prêtes à découper</strong>
+                <span data-i18n="portal_shot2_d">S'adaptent automatiquement au mode avec ou sans identifiant</span>
               </figcaption>
             </figure>
           </div>
@@ -271,9 +281,9 @@
     <section id="captures" class="band">
       <div class="container">
         <div class="section-head">
-          <span class="eyebrow">Galerie</span>
-          <h2>Droopies sur iPad et Mac</h2>
-          <p>Captures réelles réalisées dans le mode Démo intégré. Cliquez sur une image pour l'agrandir.</p>
+          <span class="eyebrow" data-i18n="gal_eyebrow">Galerie</span>
+          <h2 data-i18n="gal_h2">Droopies sur iPad et Mac</h2>
+          <p data-i18n="gal_lead">Captures réelles réalisées dans le mode Démo intégré. Cliquez sur une image pour l'agrandir.</p>
           <div style="margin-top: 22px;">
             <div class="tabs" role="tablist" aria-label="Choisir la plateforme">
               <button class="tab-btn active" role="tab" aria-selected="true" data-tab="ipad">iPadOS (10)</button>
@@ -284,126 +294,126 @@
 
         <!-- iPad Gallery (default) -->
         <div class="gallery-panel gallery-ipad active" data-panel="ipad">
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-evaluations.jpg" data-caption="Mosaïque des évaluations — iPadOS Portrait">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-evaluations.jpg" data-caption="Mosaïque des évaluations — iPadOS Portrait" data-i18n-caption="shot_i_eval_c">
             <img src="assets/img/ipad-evaluations.jpg" alt="Mosaïque des évaluations sur iPad" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Mosaïque des évaluations</strong>
-              <span>Filtres par classe, statuts et barres de progression</span>
+              <strong data-i18n="shot_i_eval_t">Mosaïque des évaluations</strong>
+              <span data-i18n="shot_i_eval_d">Filtres par classe, statuts et barres de progression</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-correction-corrigee.jpg" data-caption="Évaluation terminée à 100 % — iPadOS Portrait">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-correction-corrigee.jpg" data-caption="Évaluation terminée à 100 % — iPadOS Portrait" data-i18n-caption="shot_i_done_c">
             <img src="assets/img/ipad-correction-corrigee.jpg" alt="Évaluation corrigée à 100 % sur iPad" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Corrigée à 100 %</strong>
-              <span>Tampons main levée, sticker et bouton Distribuer vert</span>
+              <strong data-i18n="shot_i_done_t">Corrigée à 100 %</strong>
+              <span data-i18n="shot_i_done_d">Tampons main levée, sticker et bouton Distribuer vert</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-correction-encours.jpg" data-caption="Correction en cours — iPadOS Portrait">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-correction-encours.jpg" data-caption="Correction en cours — iPadOS Portrait" data-i18n-caption="shot_i_prog_c">
             <img src="assets/img/ipad-correction-encours.jpg" alt="Correction en cours sur iPad" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Correction en cours</strong>
-              <span>Annotation naturelle au doigt ou à l'Apple Pencil</span>
+              <strong data-i18n="shot_i_prog_t">Correction en cours</strong>
+              <span data-i18n="shot_i_prog_d">Annotation naturelle au doigt ou à l'Apple Pencil</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-distribution.jpg" data-caption="Assistant de distribution — Étape 1">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-distribution.jpg" data-caption="Assistant de distribution — Étape 1" data-i18n-caption="shot_i_dist_c">
             <img src="assets/img/ipad-distribution.jpg" alt="Assistant de distribution sur iPad" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Distribution</strong>
-              <span>Découpage automatique par copie ou rattrapage d'absents</span>
+              <strong data-i18n="shot_i_dist_t">Distribution</strong>
+              <span data-i18n="shot_i_dist_d">Découpage automatique par copie ou rattrapage d'absents</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-portail.jpg" data-caption="Portail Élèves chiffré AES-256 — iPadOS">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-portail.jpg" data-caption="Portail Élèves chiffré AES-256 — iPadOS" data-i18n-caption="shot_i_port_c">
             <img src="assets/img/ipad-portail.jpg" alt="Configuration du Portail Élèves sur iPad" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Portail Élèves chiffré</strong>
-              <span>Aperçu en direct et mode mot de passe seul</span>
+              <strong data-i18n="shot_i_port_t">Portail Élèves chiffré</strong>
+              <span data-i18n="shot_i_port_d">Aperçu en direct et mode mot de passe seul</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-import-csv.jpg" data-caption="Assistant d'import CSV — iPadOS">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-import-csv.jpg" data-caption="Assistant d'import CSV — iPadOS" data-i18n-caption="shot_i_csv_c">
             <img src="assets/img/ipad-import-csv.jpg" alt="Import CSV sur iPad" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Import CSV guidé</strong>
-              <span>Correspondance des colonnes et gestion des doublons</span>
+              <strong data-i18n="shot_i_csv_t">Import CSV guidé</strong>
+              <span data-i18n="shot_i_csv_d">Correspondance des colonnes et gestion des doublons</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-ouverture.jpg" data-caption="Premier lancement & Mode Démo — iPadOS">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-ouverture.jpg" data-caption="Premier lancement & Mode Démo — iPadOS" data-i18n-caption="shot_i_open_c">
             <img src="assets/img/ipad-ouverture.jpg" alt="Écran de bienvenue sur iPad" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Accueil & Mode Démo</strong>
-              <span>Assistant clair ou lancement immédiat avec données fictives</span>
+              <strong data-i18n="shot_i_open_t">Accueil & Mode Démo</strong>
+              <span data-i18n="shot_i_open_d">Assistant clair ou lancement immédiat avec données fictives</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-eleves.jpg" data-caption="Gestion des élèves — iPadOS Paysage">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-eleves.jpg" data-caption="Gestion des élèves — iPadOS Paysage" data-i18n-caption="shot_i_stu_c">
             <img src="assets/img/ipad-eleves.jpg" alt="Gestion des élèves sur iPad en paysage" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Élèves (Paysage)</strong>
-              <span>Vue complète par classe avec sélection multiple</span>
+              <strong data-i18n="shot_i_stu_t">Élèves (Paysage)</strong>
+              <span data-i18n="shot_i_stu_d">Vue complète par classe avec sélection multiple</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-etiquettes.jpg" data-caption="Planches d'étiquettes QR — iPadOS Paysage">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-etiquettes.jpg" data-caption="Planches d'étiquettes QR — iPadOS Paysage" data-i18n-caption="shot_i_qr_c">
             <img src="assets/img/ipad-etiquettes.jpg" alt="Étiquettes QR sur iPad" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Étiquettes QR</strong>
-              <span>Prêtes à découper et distribuer aux élèves</span>
+              <strong data-i18n="shot_i_qr_t">Étiquettes QR</strong>
+              <span data-i18n="shot_i_qr_d">Prêtes à découper et distribuer aux élèves</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-passwords.jpg" data-caption="Génération des mots de passe élèves — iPadOS Paysage">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/ipad-passwords.jpg" data-caption="Génération des mots de passe élèves — iPadOS Paysage" data-i18n-caption="shot_i_pwd_c">
             <img src="assets/img/ipad-passwords.jpg" alt="Génération des mots de passe sur iPad" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Mots de passe simples</strong>
-              <span>Mots mémorisables ou suites aléatoires en un clic</span>
+              <strong data-i18n="shot_i_pwd_t">Mots de passe simples</strong>
+              <span data-i18n="shot_i_pwd_d">Mots mémorisables ou suites aléatoires en un clic</span>
             </figcaption>
           </figure>
         </div>
 
         <!-- Mac Gallery -->
         <div class="gallery-panel gallery-mac" data-panel="mac">
-          <figure class="glass glass-hover shot-card wide" data-lightbox="assets/img/mac-correction.jpg" data-caption="Atelier de correction macOS — tampon, surlignage, sticker et bouton Distribuer vert à 100 %">
+          <figure class="glass glass-hover shot-card wide" data-lightbox="assets/img/mac-correction.jpg" data-caption="Atelier de correction macOS — tampon, surlignage, sticker et bouton Distribuer vert à 100 %" data-i18n-caption="shot_m_cor_c">
             <img src="assets/img/mac-correction.jpg" alt="Atelier de correction Droopies sur macOS" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Atelier de correction</strong>
-              <span>Outils flottants, tampons main levée, stickers PNG et passage au vert à 100 %</span>
+              <strong data-i18n="shot_m_cor_t">Atelier de correction</strong>
+              <span data-i18n="shot_m_cor_d">Outils flottants, tampons main levée, stickers PNG et passage au vert à 100 %</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/mac-evaluations.jpg" data-caption="Mosaïque des évaluations macOS">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/mac-evaluations.jpg" data-caption="Mosaïque des évaluations macOS" data-i18n-caption="shot_m_eval_c">
             <img src="assets/img/mac-evaluations.jpg" alt="Mosaïque des évaluations sur macOS" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Mosaïque des évaluations</strong>
-              <span>Recherche instantanée, filtres par classe et barres de progression</span>
+              <strong data-i18n="shot_m_eval_t">Mosaïque des évaluations</strong>
+              <span data-i18n="shot_m_eval_d">Recherche instantanée, filtres par classe et barres de progression</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/mac-eleves.jpg" data-caption="Gestion des élèves sur macOS">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/mac-eleves.jpg" data-caption="Gestion des élèves sur macOS" data-i18n-caption="shot_m_stu_c">
             <img src="assets/img/mac-eleves.jpg" alt="Gestion des élèves sur macOS" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Gestion des élèves</strong>
-              <span>Classes filtrables, sélection multiple, mots de passe, étiquettes QR et mémo</span>
+              <strong data-i18n="shot_m_stu_t">Gestion des élèves</strong>
+              <span data-i18n="shot_m_stu_d">Classes filtrables, sélection multiple, mots de passe, étiquettes QR et mémo</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/mac-cloud.jpg" data-caption="Réglages Cloud & Langues sur macOS">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/mac-cloud.jpg" data-caption="Réglages Cloud & Langues sur macOS" data-i18n-caption="shot_m_cld_c">
             <img src="assets/img/mac-cloud.jpg" alt="Configuration Multi-Cloud sur macOS" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Multi-Cloud & Réglages</strong>
-              <span>Dropbox, Google Drive, Nextcloud et 6 langues d'interface</span>
+              <strong data-i18n="shot_m_cld_t">Multi-Cloud & Réglages</strong>
+              <span data-i18n="shot_m_cld_d">Dropbox, Google Drive, Nextcloud et 6 langues d'interface</span>
             </figcaption>
           </figure>
 
-          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/mac-ouverture.jpg" data-caption="Écran de démarrage & Mode Démo sur macOS">
+          <figure class="glass glass-hover shot-card" data-lightbox="assets/img/mac-ouverture.jpg" data-caption="Écran de démarrage & Mode Démo sur macOS" data-i18n-caption="shot_m_open_c">
             <img src="assets/img/mac-ouverture.jpg" alt="Écran d'accueil Droopies sur macOS" loading="lazy">
             <figcaption class="shot-meta">
-              <strong>Configuration initiale & Démo</strong>
-              <span>Connexion guidée en 3 étapes ou essai immédiat sans compte Cloud</span>
+              <strong data-i18n="shot_m_open_t">Configuration initiale & Démo</strong>
+              <span data-i18n="shot_m_open_d">Connexion guidée en 3 étapes ou essai immédiat sans compte Cloud</span>
             </figcaption>
           </figure>
         </div>
@@ -415,23 +425,23 @@
       <div class="container">
         <div class="glass glass-emerald privacy-box">
           <div>
-            <span class="eyebrow">Confidentialité & RGPD</span>
-            <h2 style="margin: 0 0 12px; font-size: clamp(24px, 3vw, 32px);">Vos données élèves restent chez vous. Point.</h2>
-            <p style="margin: 0 0 20px; color: var(--text-muted); font-size: 15px;">
+            <span class="eyebrow" data-i18n="rgpd_eyebrow">Confidentialité & RGPD</span>
+            <h2 style="margin: 0 0 12px; font-size: clamp(24px, 3vw, 32px);" data-i18n="rgpd_h2">Vos données élèves restent chez vous. Point.</h2>
+            <p style="margin: 0 0 20px; color: var(--text-muted); font-size: 15px;" data-i18n="rgpd_lead">
               Droopies n'héberge aucun serveur intermédiaire, n'utilise aucun traceur publicitaire et ne collecte aucune donnée personnelle.
             </p>
             <div style="display: flex; flex-wrap: wrap; gap: 10px;">
-              <a href="privacy.html" class="btn btn-primary btn-sm">Lire la politique complète</a>
-              <a href="support.html" class="btn btn-ghost btn-sm">Accéder au support</a>
+              <a href="privacy.html" class="btn btn-primary btn-sm" data-i18n="rgpd_btn_privacy">Lire la politique complète</a>
+              <a href="support.html" class="btn btn-ghost btn-sm" data-i18n="rgpd_btn_support">Accéder au support</a>
             </div>
           </div>
 
           <ul class="privacy-list">
-            <li><span class="check">✓</span><span>Connexion directe OAuth / WebDAV vers votre propre Cloud</span></li>
-            <li><span class="check">✓</span><span>Scope Google Drive limité (<code>drive.file</code>)</span></li>
-            <li><span class="check">✓</span><span>Chiffrement AES-GCM 256 bits côté client pour le portail élèves</span></li>
-            <li><span class="check">✓</span><span>Mode mot de passe seul pour éviter tout identifiant nominatif</span></li>
-            <li><span class="check">✓</span><span>Aucune télémétrie, aucun suivi publicitaire</span></li>
+            <li><span class="check">✓</span><span data-i18n="rgpd_b1">Connexion directe OAuth / WebDAV vers votre propre Cloud</span></li>
+            <li><span class="check">✓</span><span data-i18n-html="rgpd_b2">Scope Google Drive limité (<code>drive.file</code>)</span></li>
+            <li><span class="check">✓</span><span data-i18n="rgpd_b3">Chiffrement AES-GCM 256 bits côté client pour le portail élèves</span></li>
+            <li><span class="check">✓</span><span data-i18n="rgpd_b4">Mode mot de passe seul pour éviter tout identifiant nominatif</span></li>
+            <li><span class="check">✓</span><span data-i18n="rgpd_b5">Aucune télémétrie, aucun suivi publicitaire</span></li>
           </ul>
         </div>
       </div>
@@ -450,15 +460,16 @@
   <!-- Footer -->
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>© 2026 Droopies — Application native iPadOS & macOS pour les enseignants.</span>
+      <span data-i18n="footer_copy">© 2026 Droopies — Application native iPadOS & macOS pour les enseignants.</span>
       <div class="footer-links">
-        <a href="privacy.html">Politique de confidentialité</a>
-        <a href="support.html">Support</a>
+        <a href="privacy.html" data-i18n="footer_privacy">Politique de confidentialité</a>
+        <a href="support.html" data-i18n="footer_support">Support</a>
         <a href="https://rrigaud.github.io/droopy/" target="_blank" rel="noopener">Droopy v5 (legacy)</a>
       </div>
     </div>
   </footer>
 
+  <script src="assets/js/i18n.js"></script>
   <script>
     // Gallery platform tabs
     const tabButtons = document.querySelectorAll('.tab-btn');
@@ -510,12 +521,17 @@
     const loginToggle = document.getElementById('portal-login-toggle');
     const idField = document.getElementById('portal-id-field');
     let useLogin = true;
+    function syncLoginToggleLabel() {
+      const tr = window.__droopiesT || ((k) => k === 'portal_with_login' ? 'Avec identifiant élève' : 'Mot de passe seul');
+      loginToggle.textContent = useLogin ? tr('portal_with_login') : tr('portal_pwd_only');
+    }
     loginToggle.addEventListener('click', () => {
       useLogin = !useLogin;
       idField.style.display = useLogin ? 'block' : 'none';
       loginToggle.classList.toggle('active', useLogin);
-      loginToggle.textContent = useLogin ? 'Avec identifiant élève' : 'Mot de passe seul';
+      syncLoginToggleLabel();
     });
+    window.addEventListener('droopies:langchange', syncLoginToggleLabel);
   </script>
 </body>
 </html>

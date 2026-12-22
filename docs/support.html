@@ -8,7 +8,7 @@
   <link rel="icon" href="assets/app-icon.png" type="image/png">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body data-page-title-key="meta_title_support">
 
   <div class="bg-ambient" aria-hidden="true">
     <div class="glow glow-top"></div>
@@ -20,55 +20,65 @@
         <img src="assets/app-icon.png" alt="Icône Droopies" class="brand-icon">
         <div class="brand-text">
           <div class="brand-title"><span>DROOPIES</span><span class="brand-version">v1.0</span></div>
-          <span class="brand-sub">Support & FAQ</span>
+          <span class="brand-sub" data-i18n="brand_sub_support">Support & FAQ</span>
         </div>
       </a>
-      <a href="index.html" class="btn btn-ghost btn-sm">← Retour à l'accueil</a>
+      <div class="nav-actions">
+        <select id="lang-select" class="lang-select" aria-label="Langue / Language">
+          <option value="fr">🇫🇷 FR</option>
+          <option value="fr-CA">🇨🇦 FR-CA</option>
+          <option value="en">🇬🇧 EN</option>
+          <option value="es">🇪🇸 ES</option>
+          <option value="it">🇮🇹 IT</option>
+          <option value="de">🇩🇪 DE</option>
+        </select>
+        <a href="index.html" class="btn btn-ghost btn-sm nav-cta-desktop" data-i18n="nav_back_home">← Retour à l'accueil</a>
+      </div>
     </div>
   </header>
 
   <main>
     <div class="container container-narrow">
       <div class="doc-hero">
-        <span class="eyebrow">Aide & Assistance</span>
-        <h1>Support Droopies</h1>
-        <p>Questions fréquentes pour bien démarrer sur iPadOS et macOS.</p>
+        <span class="eyebrow" data-i18n="sup_eyebrow">Aide & Assistance</span>
+        <h1 data-i18n="sup_h1">Support Droopies</h1>
+        <p data-i18n="sup_lead">Questions fréquentes pour bien démarrer sur iPadOS et macOS.</p>
       </div>
 
       <article class="glass doc-card">
-        <h2>Questions fréquentes (FAQ)</h2>
+        <h2 data-i18n="sup_faq_title">Questions fréquentes (FAQ)</h2>
 
         <details class="faq-item" open>
-          <summary>Comment essayer Droopies sans connecter de compte Cloud ?</summary>
-          <p>Sur l'écran de premier lancement, cliquez sur <strong>« Essayer la démo (sans compte Cloud) »</strong>. Droopies génère un espace 100 % local avec 5 classes fictives et 5 évaluations de démonstration déjà annotées. Vous pourrez connecter votre vrai Cloud à tout moment depuis le bandeau Démo ou la barre latérale.</p>
+          <summary data-i18n="sup_q1">Comment essayer Droopies sans connecter de compte Cloud ?</summary>
+          <p data-i18n-html="sup_a1">Sur l'écran de premier lancement, cliquez sur <strong>« Essayer la démo (sans compte Cloud) »</strong>. Droopies génère un espace 100 % local avec 5 classes fictives et 5 évaluations de démonstration déjà annotées. Vous pourrez connecter votre vrai Cloud à tout moment depuis le bandeau Démo ou la barre latérale.</p>
         </details>
 
         <details class="faq-item">
-          <summary>Quels services Cloud sont compatibles ?</summary>
-          <p>Droopies prend en charge nativement <strong>Dropbox</strong>, <strong>Google Drive</strong> (avec accès limité <code>drive.file</code>) et <strong>Nextcloud / Nuage Éducation</strong> (WebDAV). Vous pouvez même configurer plusieurs profils Cloud et basculer de l'un à l'autre.</p>
+          <summary data-i18n="sup_q2">Quels services Cloud sont compatibles ?</summary>
+          <p data-i18n-html="sup_a2">Droopies prend en charge nativement <strong>Dropbox</strong>, <strong>Google Drive</strong> (avec accès limité <code>drive.file</code>) et <strong>Nextcloud / Nuage Éducation</strong> (WebDAV). Vous pouvez même configurer plusieurs profils Cloud et basculer de l’un à l’autre.</p>
         </details>
 
         <details class="faq-item">
-          <summary>Comment fonctionne la synchronisation entre iPad et Mac ?</summary>
-          <p>Vos annotations (tracés, tampons, stickers, textes) sont enregistrées dans de légers fichiers sidecar JSON placés dans <code>Configuration/Annotations/</code> de votre dossier Cloud. Connectez le même dossier sur vos deux appareils pour reprendre vos corrections exactement là où vous les avez laissées.</p>
+          <summary data-i18n="sup_q3">Comment fonctionne la synchronisation entre iPad et Mac ?</summary>
+          <p data-i18n-html="sup_a3">Vos annotations (tracés, tampons, stickers, textes) sont enregistrées dans de légers fichiers sidecar JSON placés dans <code>Configuration/Annotations/</code> de votre dossier Cloud. Connectez le même dossier sur vos deux appareils pour reprendre vos corrections exactement là où vous les avez laissées.</p>
         </details>
 
         <details class="faq-item">
-          <summary>Le Portail Élèves nécessite-t-il un identifiant élève ?</summary>
-          <p>Non. Par défaut, les élèves se connectent avec un identifiant et un mot de passe, mais vous pouvez désactiver l'identifiant dans les réglages du portail pour utiliser uniquement un mot de passe unique par élève (pratique pour les parents et les démarches RGPD).</p>
+          <summary data-i18n="sup_q4">Le Portail Élèves nécessite-t-il un identifiant élève ?</summary>
+          <p data-i18n="sup_a4">Non. Par défaut, les élèves se connectent avec un identifiant et un mot de passe, mais vous pouvez désactiver l'identifiant dans les réglages du portail pour utiliser uniquement un mot de passe unique par élève (pratique pour les parents et les démarches RGPD).</p>
         </details>
 
         <details class="faq-item">
-          <summary>Que faire si un problème persiste ?</summary>
-          <p>Vérifiez votre connexion réseau ou essayez d'actualiser l'espace depuis le menu latéral. Pour signaler un bug ou proposer une amélioration, vous pouvez ouvrir un ticket ou contacter l'équipe de développement ci-dessous.</p>
+          <summary data-i18n="sup_q5">Que faire si un problème persiste ?</summary>
+          <p data-i18n="sup_a5">Vérifiez votre connexion réseau ou actualisez l'espace depuis le menu latéral. Pour signaler un bug ou proposer une amélioration, utilisez le lien ci-dessous.</p>
         </details>
       </article>
 
       <article class="glass glass-emerald doc-card" style="text-align: center;">
-        <h2 style="margin-top: 0;">Besoin d'aide ?</h2>
-        <p>Vous rencontrez un souci ou avez une question sur Droopies ?</p>
+        <h2 style="margin-top: 0;" data-i18n="sup_cta_h">Besoin d'aide ?</h2>
+        <p data-i18n="sup_cta_p">Vous rencontrez un souci ou avez une question sur Droopies ?</p>
         <p style="margin-bottom: 0;">
-          <a href="https://github.com/rrigaud/droopies/issues" class="btn btn-primary btn-sm" target="_blank" rel="noopener">Signaler un bug / Contacter sur GitHub</a>
+          <a href="https://github.com/rrigaud/droopies/issues" class="btn btn-primary btn-sm" target="_blank" rel="noopener" data-i18n="sup_cta_btn">Signaler un bug / Contacter sur GitHub</a>
         </p>
       </article>
     </div>
@@ -78,11 +88,12 @@
     <div class="container footer-inner">
       <span>© 2026 Droopies</span>
       <div class="footer-links">
-        <a href="index.html">Accueil</a>
-        <a href="privacy.html">Politique de confidentialité</a>
+        <a href="index.html" data-i18n="footer_home">Accueil</a>
+        <a href="privacy.html" data-i18n="footer_privacy">Politique de confidentialité</a>
       </div>
     </div>
   </footer>
 
+  <script src="assets/js/i18n.js"></script>
 </body>
 </html>

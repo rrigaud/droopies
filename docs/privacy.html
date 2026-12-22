@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Politique de confidentialité / Privacy Policy — Droopies</title>
+  <title>Politique de confidentialité — Droopies</title>
   <meta name="description" content="Politique de confidentialité de l'application Droopies (iPadOS & macOS). Zéro serveur tiers, zéro traceur, respect strict du RGPD.">
   <link rel="icon" href="assets/app-icon.png" type="image/png">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body data-page-title-key="meta_title_privacy">
 
   <div class="bg-ambient" aria-hidden="true">
     <div class="glow glow-top"></div>
@@ -20,64 +20,60 @@
         <img src="assets/app-icon.png" alt="Icône Droopies" class="brand-icon">
         <div class="brand-text">
           <div class="brand-title"><span>DROOPIES</span><span class="brand-version">v1.0</span></div>
-          <span class="brand-sub">Politique de confidentialité</span>
+          <span class="brand-sub" data-i18n="brand_sub_privacy">Politique de confidentialité</span>
         </div>
       </a>
-      <a href="index.html" class="btn btn-ghost btn-sm">← Retour à l'accueil</a>
+      <div class="nav-actions">
+        <select id="lang-select" class="lang-select" aria-label="Langue / Language">
+          <option value="fr">🇫🇷 FR</option>
+          <option value="fr-CA">🇨🇦 FR-CA</option>
+          <option value="en">🇬🇧 EN</option>
+          <option value="es">🇪🇸 ES</option>
+          <option value="it">🇮🇹 IT</option>
+          <option value="de">🇩🇪 DE</option>
+        </select>
+        <a href="index.html" class="btn btn-ghost btn-sm nav-cta-desktop" data-i18n="nav_back_home">← Retour à l'accueil</a>
+      </div>
     </div>
   </header>
 
   <main>
     <div class="container container-narrow">
       <div class="doc-hero">
-        <span class="eyebrow">RGPD & App Privacy</span>
-        <h1>Politique de confidentialité</h1>
-        <p>Dernière mise à jour : 22 décembre 2026 · Bundle ID : <code>fr.rigaudr.droopies</code></p>
+        <span class="eyebrow" data-i18n="priv_eyebrow">RGPD & App Privacy</span>
+        <h1 data-i18n="priv_h1">Politique de confidentialité</h1>
+        <p data-i18n-html="priv_meta">Dernière mise à jour : 22 décembre 2026 · Bundle ID : <code>fr.rigaudr.droopies</code></p>
       </div>
 
       <article class="glass doc-card">
-        <h2>🇫🇷 Français</h2>
-        <p><strong>Droopies</strong> est conçue selon un principe simple : <strong>vos données pédagogiques et celles de vos élèves vous appartiennent exclusivement</strong>. L'éditeur de Droopies ne dispose d'aucun serveur tiers hébergeant vos fichiers, vos listes d'élèves ou vos notes.</p>
+        <p data-i18n-html="priv_intro"><strong>Droopies</strong> est conçue selon un principe simple : <strong>vos données pédagogiques et celles de vos élèves vous appartiennent exclusivement</strong>. L'éditeur de Droopies ne dispose d'aucun serveur tiers hébergeant vos fichiers, vos listes d'élèves ou vos notes.</p>
 
-        <h2>1. Données collectées par l'éditeur</h2>
-        <p><strong>Aucune.</strong> Droopies ne collecte, ne vend et ne transmet aucune donnée personnelle à l'éditeur ni à des régies publicitaires ou outils d'analyse (<code>NSPrivacyTracking = false</code>, aucun traceur).</p>
+        <h2 data-i18n="priv_s1_h">1. Données collectées par l'éditeur</h2>
+        <p data-i18n-html="priv_s1_p"><strong>Aucune.</strong> Droopies ne collecte, ne vend et ne transmet aucune donnée personnelle à l'éditeur ni à des régies publicitaires ou outils d'analyse (<code>NSPrivacyTracking = false</code>, aucun traceur).</p>
 
-        <h2>2. Stockage et services Cloud connectés</h2>
-        <p>Lorsque vous choisissez de connecter un service de stockage personnel ou institutionnel, l'application communique <strong>directement</strong> depuis votre appareil avec ce fournisseur :</p>
+        <h2 data-i18n="priv_s2_h">2. Stockage et services Cloud connectés</h2>
+        <p data-i18n-html="priv_s2_p">Lorsque vous choisissez de connecter un service de stockage personnel ou institutionnel, l'application communique <strong>directement</strong> depuis votre appareil avec ce fournisseur :</p>
         <ul>
-          <li><strong>Dropbox</strong> : authentification OAuth officielle limitée au dossier de l'application.</li>
-          <li><strong>Google Drive</strong> : authentification OAuth officielle utilisant le scope restreint non sensible <code>https://www.googleapis.com/auth/drive.file</code> (accès uniquement aux fichiers et dossiers créés ou ouverts avec Droopies).</li>
-          <li><strong>Nextcloud / Nuage Éducation</strong> : connexion WebDAV directe avec mot de passe d'application vers le serveur que vous renseignez.</li>
+          <li data-i18n-html="priv_s2_l1"><strong>Dropbox</strong> : authentification OAuth officielle limitée au dossier de l'application.</li>
+          <li data-i18n-html="priv_s2_l2"><strong>Google Drive</strong> : authentification OAuth officielle utilisant le scope restreint non sensible <code>https://www.googleapis.com/auth/drive.file</code> (accès uniquement aux fichiers et dossiers créés ou ouverts avec Droopies).</li>
+          <li data-i18n-html="priv_s2_l3"><strong>Nextcloud / Nuage Éducation</strong> : connexion WebDAV directe avec mot de passe d'application vers le serveur que vous renseignez.</li>
         </ul>
-        <p>Les jetons d'accès sont stockés localement sur votre appareil et supprimés dès que vous déconnectez votre compte.</p>
+        <p data-i18n="priv_s2_p2">Les jetons d'accès sont stockés localement sur votre appareil et supprimés dès que vous déconnectez votre compte.</p>
 
-        <h2>3. Mode Démo et cache local</h2>
-        <p>Le mode Démo fonctionne 100 % hors ligne dans un dossier local isolé sur votre appareil contenant uniquement des données fictives (personnalités historiques décédées). Le cache hors ligne de vos vrais fichiers reste exclusivement sur votre appareil.</p>
+        <h2 data-i18n="priv_s3_h">3. Mode Démo et cache local</h2>
+        <p data-i18n="priv_s3_p">Le mode Démo fonctionne 100 % hors ligne dans un dossier local isolé sur votre appareil contenant uniquement des données fictives (personnalités historiques décédées). Le cache hors ligne de vos vrais fichiers reste exclusivement sur votre appareil.</p>
 
-        <h2>4. Portail Élèves chiffré</h2>
-        <p>Le portail web statique généré par Droopies chiffre les données d'accès côté client avec <strong>AES-GCM 256 bits</strong> (dérivation PBKDF2 SHA-256). Une option « mot de passe seul » permet également de ne pas inclure d'identifiant nominatif.</p>
+        <h2 data-i18n="priv_s4_h">4. Portail Élèves chiffré</h2>
+        <p data-i18n-html="priv_s4_p">Le portail web statique généré par Droopies chiffre les données d'accès côté client avec <strong>AES-GCM 256 bits</strong> (dérivation PBKDF2 SHA-256). Une option « mot de passe seul » permet également de ne pas inclure d'identifiant nominatif.</p>
 
-        <h2>5. Autorisations appareil</h2>
+        <h2 data-i18n="priv_s5_h">5. Autorisations appareil</h2>
         <ul>
-          <li><strong>Caméra</strong> : utilisée uniquement si vous scannez des QR codes ou documents.</li>
-          <li><strong>Photothèque</strong> : utilisée uniquement pour importer une icône personnalisée ou des stickers PNG choisis par l'utilisateur.</li>
+          <li data-i18n-html="priv_s5_l1"><strong>Caméra</strong> : utilisée uniquement si vous scannez des QR codes ou documents.</li>
+          <li data-i18n-html="priv_s5_l2"><strong>Photothèque</strong> : utilisée uniquement pour importer une icône personnalisée ou des stickers PNG choisis par l'utilisateur.</li>
         </ul>
 
-        <h2>6. Contact</h2>
-        <p>Pour toute question relative à cette politique de confidentialité, vous pouvez consulter la page <a href="support.html" style="color: var(--emerald-light); text-decoration: underline;">Support</a>.</p>
-      </article>
-
-      <article class="glass doc-card">
-        <h2>🇬🇧 English — Privacy Policy</h2>
-        <p><strong>Droopies</strong> does <strong>not</strong> collect, store, sell, or share any personal data on developer-operated servers. All files, student rosters, annotations, and grades remain exclusively on your device and in the cloud storage account you choose to connect.</p>
-        <ul>
-          <li><strong>No tracking, no ads, no analytics</strong> (<code>NSPrivacyTracking = false</code>).</li>
-          <li><strong>Direct Cloud connection</strong>: Dropbox, Google Drive (limited non-sensitive <code>drive.file</code> scope only), or your own Nextcloud / WebDAV server.</li>
-          <li><strong>Local Demo Mode</strong>: runs fully offline using fictional historical sample data stored locally on your device.</li>
-          <li><strong>Client-side encryption</strong>: the generated student web portal uses standard AES-GCM 256-bit encryption (WebCrypto / CryptoKit).</li>
-          <li><strong>Camera & Photos</strong>: requested strictly for user-initiated QR code scanning or image/sticker import.</li>
-        </ul>
-        <p>For support or privacy inquiries, please visit our <a href="support.html" style="color: var(--emerald-light); text-decoration: underline;">Support page</a>.</p>
+        <h2 data-i18n="priv_s6_h">6. Contact</h2>
+        <p data-i18n-html="priv_s6_p">Pour toute question relative à cette politique de confidentialité, consultez la page <a href="support.html" style="color: var(--emerald-light); text-decoration: underline;">Support</a>.</p>
       </article>
     </div>
   </main>
@@ -86,11 +82,12 @@
     <div class="container footer-inner">
       <span>© 2026 Droopies</span>
       <div class="footer-links">
-        <a href="index.html">Accueil</a>
-        <a href="support.html">Support</a>
+        <a href="index.html" data-i18n="footer_home">Accueil</a>
+        <a href="support.html" data-i18n="footer_support">Support</a>
       </div>
     </div>
   </footer>
 
+  <script src="assets/js/i18n.js"></script>
 </body>
 </html>
