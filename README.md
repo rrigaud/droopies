@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/Swift-SwiftUI-f97316?style=flat-square&logo=swift" alt="SwiftUI">
   <img src="https://img.shields.io/badge/Cloud-Dropbox%20%7C%20Google%20Drive%20%7C%20Nextcloud-10b981?style=flat-square" alt="Multi-Cloud">
   <img src="https://img.shields.io/badge/Langues-6-8b5cf6?style=flat-square" alt="6 langues">
-  <img src="https://img.shields.io/badge/Licence-GPLv3-64748b?style=flat-square" alt="GPLv3">
+  <img src="https://img.shields.io/badge/Licence-MIT-64748b?style=flat-square" alt="MIT">
 </p>
 
 <p align="center">
@@ -113,5 +113,5 @@ Droopies/
 
 ## 📄 Licence
 
-Distribué sous licence **GNU General Public License v3.0 (GPLv3)**.  
+Distribué sous **licence MIT**.  
 Consultez le fichier [LICENSE](LICENSE) pour plus de détails.
